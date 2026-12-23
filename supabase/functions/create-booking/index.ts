@@ -14,6 +14,28 @@ function json(status: number, body: unknown, headers: Record<string, string>) {
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function clientIdentity(req: Request) {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return req.headers.get("cf-connecting-ip")?.trim()
+    || req.headers.get("x-real-ip")?.trim()
+    || forwarded
+    || "unknown";
+}
+
+async function checkRateLimit(db: any, req: Request, bucket: string, limit: number, seconds: number) {
+  const { data, error } = await db.rpc("consume_api_rate_limit", {
+    p_bucket: bucket,
+    p_identity: clientIdentity(req),
+    p_limit: limit,
+    p_window_seconds: seconds,
+  });
+  if (error) {
+    console.error("Rate limit check failed", error.code);
+    return null;
+  }
+  return data === true;
+}
+
 Deno.serve(async (req) => {
   const corsHeaders = headersFor(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -25,6 +47,16 @@ Deno.serve(async (req) => {
     console.error("Missing Supabase server environment variables");
     return json(500, { error: "Booking service is not configured" }, corsHeaders);
   }
+
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const allowed = await checkRateLimit(supabase, req, "create-booking", 5, 600);
+  if (allowed === null) return json(503, { error: "Booking service is temporarily unavailable. Please retry." }, corsHeaders);
+  if (!allowed) return json(429, { error: "Too many booking attempts. Please wait a few minutes." }, { ...corsHeaders, "Retry-After": "600" });
+
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (contentLength > 16000) return json(413, { error: "Request is too large" }, corsHeaders);
 
   let payload: Record<string, unknown>;
   try {
@@ -59,10 +91,6 @@ Deno.serve(async (req) => {
   if (!Number.isFinite(start.getTime())) {
     return json(400, { error: "Invalid booking date" }, corsHeaders);
   }
-
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   const { data, error } = await supabase.rpc("create_booking", {
     p_room_id: roomId,
