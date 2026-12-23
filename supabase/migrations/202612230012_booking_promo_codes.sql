@@ -1,4 +1,5 @@
 alter table public.bookings add column if not exists promo_code text;
+alter table public.bookings add column if not exists promo_code_id uuid references public.promo_codes(id) on delete set null;
 
 -- Atomic booking creation with optional promo-code validation and use accounting.
 drop function if exists public.create_booking(uuid, timestamptz, integer, text, text, text, text, jsonb);
@@ -101,21 +102,24 @@ begin
     else
       v_discount := v_promo.discount_value;
     end if;
-    v_discount := least(v_discount, v_subtotal);
+    v_discount := least(v_discount, greatest(v_subtotal - 0.01, 0));
     update public.promo_codes set uses_count = uses_count + 1 where id = v_promo.id;
   end if;
   v_total := greatest(v_subtotal - v_discount, 0);
+  if v_total <= 0 then
+    raise exception 'Booking total must be greater than zero after discount' using errcode = '22023';
+  end if;
   v_deposit := round(v_total * 0.50, 2);
 
   insert into public.bookings (
     room_id, customer_name, customer_phone, customer_telegram,
     starts_at, ends_at, duration_minutes, status,
-    room_price, services_total, discount_total, promo_code, total_amount, deposit_amount,
+    room_price, services_total, discount_total, promo_code, promo_code_id, total_amount, deposit_amount,
     remaining_amount, hold_expires_at, customer_note
   ) values (
     p_room_id, trim(p_customer_name), trim(p_customer_phone), nullif(trim(p_customer_telegram), ''),
     p_starts_at, v_ends_at, p_duration_minutes, 'pending_payment',
-    v_room_price, v_services_total, v_discount, nullif(upper(trim(coalesce(p_promo_code, ''))), ''), v_total, v_deposit,
+    v_room_price, v_services_total, v_discount, nullif(upper(trim(coalesce(p_promo_code, ''))), ''), v_promo.id, v_total, v_deposit,
     v_total - v_deposit, v_hold, coalesce(p_customer_note, '')
   ) returning * into v_booking;
 
