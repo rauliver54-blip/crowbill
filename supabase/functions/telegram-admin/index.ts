@@ -203,7 +203,7 @@ Deno.serve(async (req) => {
 
     if (data === "menu:home") {
       await editMessage(chatId,messageId,"<b>CROWN BILLIARDS</b>\nПанель управления. Выберите раздел:",[
-        [{text:"Свободное время",callback_data:"menu:availability"}],
+        [{text:"Свободное время",callback_data:"av:rooms"}],
         [{text:"Бронирования",callback_data:"menu:bookings"}],
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
         [{text:"Способы оплаты",callback_data:"menu:payments"}],
@@ -343,7 +343,7 @@ Deno.serve(async (req) => {
   if (text === "/start" || text === "/help") {
     await send(chatId,"<b>CROWN BILLIARDS</b>\nПанель управления. Выберите раздел:",{
       inline_keyboard:[
-        [{text:"Свободное время",callback_data:"menu:availability"}],
+        [{text:"Свободное время",callback_data:"av:rooms"}],
         [{text:"Бронирования",callback_data:"menu:bookings"}],
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
         [{text:"Способы оплаты",callback_data:"menu:payments"}],
