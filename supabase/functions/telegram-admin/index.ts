@@ -82,6 +82,9 @@ Deno.serve(async (req) => {
       "/room_price ID | цена/час\n" +
       "/room_toggle ID — включить/выключить зал\n" +
       "/services — список услуг\n" +
+      "/service_toggle UUID — включить/выключить услугу\n" +
+      "/payments — способы оплаты\n" +
+      "/payment_toggle UUID — включить/выключить способ оплаты\n" +
       "/service_add Название | цена | единица\n" +
       "/payment_add Название | инструкция | ссылка | реквизиты\n" +
       "/confirm КОД — подтвердить поступление оплаты\n" +
@@ -155,6 +158,37 @@ Deno.serve(async (req) => {
       }).select("id, name").single();
       await send(chatId, error ? "Не удалось создать услугу: " + escapeHtml(error.message) :
         `Услуга <b>${escapeHtml(data.name)}</b> создана и выключена. ID: <code>${data.id}</code>. Активируйте её в следующем обновлении панели.`);
+    }
+  } else if (text.startsWith("/service_toggle ")) {
+    const id = text.slice(16).trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) await send(chatId, "Формат: /service_toggle UUID");
+    else {
+      const { data: item, error: readError } = await db.from("services").select("is_active, name").eq("id", id).maybeSingle();
+      if (readError || !item) await send(chatId, "Услуга не найдена.");
+      else {
+        const { error } = await db.from("services").update({ is_active: !item.is_active }).eq("id", id);
+        await send(chatId, error ? "Не удалось изменить статус услуги." :
+          `Услуга <b>${escapeHtml(item.name)}</b> теперь ${item.is_active ? "выключена" : "включена"}.`);
+      }
+    }
+  } else if (text === "/payments") {
+    const { data, error } = await db.from("payment_methods").select("id, title, is_active").order("sort_order");
+    if (error) await send(chatId, "Не удалось загрузить способы оплаты.");
+    else if (!data?.length) await send(chatId, "Способы оплаты ещё не добавлены.");
+    else await send(chatId, data.map((p: any) =>
+      `${p.is_active ? "🟢" : "⚪"} <b>${escapeHtml(p.title)}</b>\nID: <code>${p.id}</code>`
+    ).join("\n\n"));
+  } else if (text.startsWith("/payment_toggle ")) {
+    const id = text.slice(16).trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) await send(chatId, "Формат: /payment_toggle UUID");
+    else {
+      const { data: item, error: readError } = await db.from("payment_methods").select("is_active, title").eq("id", id).maybeSingle();
+      if (readError || !item) await send(chatId, "Способ оплаты не найден.");
+      else {
+        const { error } = await db.from("payment_methods").update({ is_active: !item.is_active }).eq("id", id);
+        await send(chatId, error ? "Не удалось изменить статус способа оплаты." :
+          `Способ оплаты <b>${escapeHtml(item.title)}</b> теперь ${item.is_active ? "выключен" : "включён"}.`);
+      }
     }
   } else if (text.startsWith("/payment_add ")) {
     const parts = text.slice(13).split("|").map((v: string) => v.trim());
