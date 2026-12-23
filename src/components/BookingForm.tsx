@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "../lib/supabase";
+
+type Room = { id: string; name: string; capacity: number; hourly_rate: number; description: string };
+type Service = { id: string; name: string; price: number; unit: string };
+type PaymentMethod = { id: string; title: string; instructions: string; payment_url: string | null; requisites: string | null };
+
+export default function BookingForm() {
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [roomId, setRoomId] = useState("");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("12:00");
+  const [duration, setDuration] = useState(60);
+  const [customerName, setCustomerName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [note, setNote] = useState("");
+  const [selectedServices, setSelectedServices] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [booking, setBooking] = useState<{ booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string } | null>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    Promise.all([
+      supabase.from("rooms").select("id,name,capacity,hourly_rate,description").eq("is_active", true).order("sort_order"),
+      supabase.from("services").select("id,name,price,unit").eq("is_active", true).order("sort_order"),
+      supabase.from("payment_methods").select("id,title,instructions,payment_url,requisites").eq("is_active", true).order("sort_order"),
+    ]).then(([roomResult, serviceResult, methodResult]) => {
+      if (!alive) return;
+      if (roomResult.error) setError("Не удалось загрузить список залов.");
+      else {
+        setRooms(roomResult.data ?? []);
+        setRoomId(roomResult.data?.[0]?.id ?? "");
+      }
+      if (serviceResult.error || methodResult.error) setError("Не удалось загрузить дополнительные данные.");
+      setServices(serviceResult.data ?? []);
+      setMethods(methodResult.data ?? []);
+    });
+    return () => { alive = false; };
+  }, []);
+
+  const selectedRoom = rooms.find((room) => room.id === roomId);
+  const roomCost = useMemo(() => selectedRoom ? Number(selectedRoom.hourly_rate) * duration / 60 : 0, [selectedRoom, duration]);
+  const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
+  const estimate = roomCost + serviceCost;
+  const minDate = new Date().toISOString().slice(0, 10);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError("");
+    setBooking(null);
+    if (!supabase) {
+      setError("Подключение Supabase ещё не настроено.");
+      return;
+    }
+    if (!roomId || !date || !time || !customerName.trim() || !phone.trim()) {
+      setError("Заполните обязательные поля.");
+      return;
+    }
+    const startsAt = new Date(date + "T" + time + ":00");
+    if (!Number.isFinite(startsAt.getTime()) || startsAt <= new Date()) {
+      setError("Выберите дату и время в будущем.");
+      return;
+    }
+    setLoading(true);
+    const { data, error: invokeError } = await supabase.functions.invoke("create-booking", {
+      body: {
+        room_id: roomId,
+        starts_at: startsAt.toISOString(),
+        duration_minutes: duration,
+        customer_name: customerName.trim(),
+        customer_phone: phone.trim(),
+        customer_note: note.trim(),
+        services: selectedServices.map((service_id) => ({ service_id, quantity: 1 })),
+      },
+    });
+    setLoading(false);
+    if (invokeError || data?.error) {
+      setError(data?.error ?? "Не удалось отправить бронь. Проверьте соединение и попробуйте снова.");
+      return;
+    }
+    setBooking(data);
+  }
+
+  return (
+    <div className="booking-form-wrap">
+      {!supabase && <p className="form-alert">Для онлайн-бронирования необходимо подключить проект Supabase.</p>}
+      <form className="booking-form" onSubmit={submit}>
+        <label>Зал
+          <select value={roomId} onChange={(e) => setRoomId(e.target.value)} required>
+            <option value="">Выберите зал</option>
+            {rooms.map((room) => <option value={room.id} key={room.id}>{room.name} · до {room.capacity} гостей · {room.hourly_rate} ₽/час</option>)}
+          </select>
+        </label>
+        {selectedRoom?.description && <p className="form-hint">{selectedRoom.description}</p>}
+        <div className="form-row">
+          <label>Дата<input type="date" min={minDate} value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+          <label>Время<input type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
+        </div>
+        <label>Продолжительность
+          <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
+            {[60, 90, 120, 150, 180, 240, 300, 360].map((minutes) => <option value={minutes} key={minutes}>{minutes / 60} ч.</option>)}
+          </select>
+        </label>
+        {services.length > 0 && <fieldset className="service-options"><legend>Дополнительные услуги</legend>
+          {services.map((service) => <label className="service-option" key={service.id}>
+            <span><input type="checkbox" checked={selectedServices.includes(service.id)} onChange={(e) => setSelectedServices((current) => e.target.checked ? [...current, service.id] : current.filter((id) => id !== service.id))} /> {service.name}</span>
+            <small>{service.price} ₽ / {service.unit}</small>
+          </label>)}
+        </fieldset>}
+        <div className="form-row">
+          <label>Ваше имя<input value={customerName} onChange={(e) => setCustomerName(e.target.value)} maxLength={120} autoComplete="name" required /></label>
+          <label>Телефон<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} autoComplete="tel" required /></label>
+        </div>
+        <label>Комментарий <span className="optional">(необязательно)</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} /></label>
+        <div className="estimate"><span>Предварительная стоимость</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong><span>Предоплата 50%: {(estimate * 0.5).toLocaleString("ru-RU")} ₽</span></div>
+        {error && <p className="form-alert" role="alert">{error}</p>}
+        <button className="gold-button form-submit" disabled={loading || !supabase}>{loading ? "Отправка..." : "Создать бронь"} <span>↗</span></button>
+        <p className="form-hint">Сумма на экране предварительная. Итоговую стоимость и предоплату рассчитывает сервер по действующим тарифам. Время будет удерживаться 10 минут после создания брони.</p>
+      </form>
+      {booking && <section className="booking-success" aria-live="polite">
+        <p className="eyebrow">ЗАЯВКА СОЗДАНА</p>
+        <h3>Бронь {booking.booking_code}</h3>
+        <p>Итого: <b>{Number(booking.total_amount).toLocaleString("ru-RU")} ₽</b></p>
+        <p>Предоплата 50%: <b>{Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽</b></p>
+        <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
+        <p>Для оплаты и подтверждения бронирования свяжитесь с администратором клуба и назовите код заявки.</p>
+        {methods.map((method) => <div className="payment-instruction" key={method.id}>
+          <b>{method.title}</b>
+          {method.instructions && <p>{method.instructions}</p>}
+          {method.payment_url && <a href={method.payment_url} target="_blank" rel="noreferrer">Перейти к оплате ↗</a>}
+          {method.requisites && <p>{method.requisites}</p>}
+        </div>)}
+      </section>}
+    </div>
+  );
+}
