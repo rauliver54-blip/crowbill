@@ -112,6 +112,27 @@ Deno.serve(async (req) => {
       );
       await send(chatId, lines.join("\n\n"));
     }
+  } else if (text.startsWith("/confirm ") || text.startsWith("/reject ")) {
+    const [command, code] = text.split(/\\s+/, 2);
+    if (!code || !/^[A-F0-9]{8,16}$/i.test(code)) {
+      await send(chatId, "Формат: /confirm КОД или /reject КОД");
+    } else {
+      const approve = command === "/confirm";
+      const { data, error } = await db.rpc("admin_review_booking_payment", {
+        p_telegram_user_id: fromId,
+        p_booking_code: code,
+        p_approve: approve,
+        p_comment: approve ? "Подтверждено администратором в Telegram" : "Отклонено администратором в Telegram",
+      });
+      if (error) {
+        await send(chatId, "Не удалось обработать оплату: " + escapeHtml(error.message));
+      } else {
+        const result = Array.isArray(data) ? data[0] : data;
+        await send(chatId, approve
+          ? `Оплата брони <b>${escapeHtml(result.booking_code)}</b> подтверждена. Бронь активна.`
+          : `Оплата брони <b>${escapeHtml(result.booking_code)}</b> отклонена. Клиенту нужно повторить оплату в течение 10 минут.`);
+      }
+    }
   } else {
     await send(chatId, "Команда не распознана. Используйте /help.");
   }
