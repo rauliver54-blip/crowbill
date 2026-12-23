@@ -202,7 +202,7 @@ Deno.serve(async (req) => {
     if (!Number.isSafeInteger(messageId) || typeof callback.id !== "string") return new Response("ok");
 
     if (data === "menu:home") {
-      await editMessage(chatId,messageId,"<b>CROWN BILLIARDS</b>\\nПанель управления. Выберите раздел:",[
+      await editMessage(chatId,messageId,"<b>CROWN BILLIARDS</b>\nПанель управления. Выберите раздел:",[
         [{text:"Свободное время",callback_data:"menu:availability"}],
         [{text:"Бронирования",callback_data:"menu:bookings"}],
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
@@ -211,7 +211,7 @@ Deno.serve(async (req) => {
       ]);
       await answerCallback(callback.id);
     } else if (data === "menu:availability") {
-      await editMessage(chatId,messageId,"<b>Свободное время</b>\\nВыберите зал:",[[{text:"Выбрать зал",callback_data:"av:rooms"}],[{text:"← Меню",callback_data:"menu:home"}]]);
+      await editMessage(chatId,messageId,"<b>Свободное время</b>\nВыберите зал:",[[{text:"← Меню",callback_data:"menu:home"}],[{text:"Обновить список залов",callback_data:"av:rooms"}]]);
       await answerCallback(callback.id);
     } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments") {
       const table=data==="menu:rooms"?"rooms":data==="menu:services"?"services":"payment_methods";
@@ -222,7 +222,7 @@ Deno.serve(async (req) => {
         const keyboard=(items??[]).map((item:any)=>[{text:`${item.is_active?"🟢":"⚪"} ${item[field]}`,callback_data:`toggle:${table}:${item.id}`}]);
         keyboard.push([{text:"← Меню",callback_data:"menu:home"}]);
         const title=table==="rooms"?"Залы":table==="services"?"Услуги":"Способы оплаты";
-        await editMessage(chatId,messageId,`<b>${title}</b>\\nНажмите на запись, чтобы включить или выключить её.`,keyboard);
+        await editMessage(chatId,messageId,`<b>${title}</b>\nНажмите на запись, чтобы включить или выключить её.`,keyboard);
         await answerCallback(callback.id);
       }
     } else if (data.startsWith("toggle:")) {
@@ -251,7 +251,7 @@ Deno.serve(async (req) => {
       ]);
       const days=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"],map=new Map((rows??[]).map((x:any)=>[x.weekday,x]));
       const lines=days.map((day,i)=>{const x:any=map.get(i+1);return !x?`⚪ ${day} — не настроен`:x.is_closed?`🔴 ${day} — выходной`:`🟢 ${day} — ${String(x.opens_at).slice(0,5)}–${String(x.closes_at).slice(0,5)}`;});
-      await editMessage(chatId,messageId,"<b>Расписание клуба</b>\\nЧасовой пояс: <code>"+escapeHtml(String(tz?.value?.timezone??"не задан"))+"</code>\\n\\n"+lines.join("\\n"),[[{text:"← Меню",callback_data:"menu:home"}]]);
+      await editMessage(chatId,messageId,"<b>Расписание клуба</b>\nЧасовой пояс: <code>"+escapeHtml(String(tz?.value?.timezone??"не задан"))+"</code>\n\n"+lines.join("\n"),[[{text:"← Меню",callback_data:"menu:home"}]]);
       await answerCallback(callback.id);
     } else if (data === "menu:bookings") {
       const [{data:rows,error},{data:tz}]=await Promise.all([
@@ -259,8 +259,8 @@ Deno.serve(async (req) => {
         db.from("club_settings").select("value").eq("key","timezone").maybeSingle()
       ]);
       const zone=tz?.value?.timezone;
-      const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\\n${escapeHtml(b.status)} · предоплата ${b.deposit_amount} ₽`);
-      await editMessage(chatId,messageId,error||!zone?"Не удалось загрузить бронирования.":"<b>Ближайшие бронирования</b>\\n\\n"+(lines.join("\\n\\n")||"Активных броней нет."),[[{text:"Обновить",callback_data:"menu:bookings"},{text:"← Меню",callback_data:"menu:home"}]]);
+      const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\n${escapeHtml(b.status)} · предоплата ${b.deposit_amount} ₽`);
+      await editMessage(chatId,messageId,error||!zone?"Не удалось загрузить бронирования.":"<b>Ближайшие бронирования</b>\n\n"+(lines.join("\n\n")||"Активных броней нет."),[[{text:"Обновить",callback_data:"menu:bookings"},{text:"← Меню",callback_data:"menu:home"}]]);
       await answerCallback(callback.id);
     } else if (data === "av:rooms") {
       const { data: rooms, error } = await db.from("rooms")
@@ -341,7 +341,7 @@ Deno.serve(async (req) => {
   }
 
   if (text === "/start" || text === "/help") {
-    await send(chatId,"<b>CROWN BILLIARDS</b>\\nПанель управления. Выберите раздел:",{
+    await send(chatId,"<b>CROWN BILLIARDS</b>\nПанель управления. Выберите раздел:",{
       inline_keyboard:[
         [{text:"Свободное время",callback_data:"menu:availability"}],
         [{text:"Бронирования",callback_data:"menu:bookings"}],
