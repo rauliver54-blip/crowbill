@@ -387,7 +387,10 @@ Deno.serve(async (req) => {
       const field=table==="payment_methods"?"title":"name";
       const listQuery=db.from(table).select("*");
       const {data:items,error}=await listQuery.order("sort_order");
-      if(error) await answerCallback(callback.id,"Не удалось загрузить список.");
+      if(error) {
+        console.error("Admin list query failed", { table, code: error.code, message: error.message });
+        await answerCallback(callback.id,"Не удалось загрузить список. Ошибка записана в журнал.");
+      }
       else {
         const keyboard=(items??[]).map((item:any)=>[{text:`${item.is_active?"🟢":"⚪"} ${String(item[field]).slice(0,48)}`,callback_data:`item:${table}:${item.id}`}]);
         keyboard.push([{text:"+ Добавить",callback_data:`add:${table}`}]);
