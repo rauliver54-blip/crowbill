@@ -129,7 +129,7 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
   const field=fields[step];
   if(action==="edit" && entityId && Object.keys(payload).length===0){
     const {data:current}=await db.from(table).select("*").eq("id",entityId).maybeSingle();
-    if(current) payload={...current};
+    if(current && table==="promo_codes") payload={discount_type:current.discount_type,discount_value:current.discount_value};
   }
   const {error}=await db.from("admin_wizard_sessions").upsert({
     telegram_user_id:userId,chat_id:chatId,entity_table:table,action,entity_id:entityId,
