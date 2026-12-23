@@ -64,7 +64,7 @@
    ```
 3. Задать секреты Edge Functions:
    ```bash
-   supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... OWNER_TELEGRAM_ID=... BOOKING_REMINDER_SECRET=...
+   supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... OWNER_TELEGRAM_ID=...
    ```
    Секреты вводятся в терминале владельца или в защищённом интерфейсе Supabase. Не отправлять токен бота и service-role key в чат, GitHub или frontend.
 4. Развернуть функции:
@@ -82,11 +82,11 @@
    ```bash
    supabase functions deploy booking-reminders
    ```
-   В Supabase SQL Editor включить `pg_net`, затем один раз сохранить URL функции и тот же `BOOKING_REMINDER_SECRET` в Vault:
+   В Supabase SQL Editor включить `pg_net`, затем один раз сохранить URL функции и Supabase Secret Key проекта (service role) в Vault:
    ```sql
    create extension if not exists pg_net with schema extensions;
    select vault.create_secret('https://YOUR_PROJECT_REF.supabase.co/functions/v1/booking-reminders', 'crown_booking_reminder_url');
-   select vault.create_secret('YOUR_BOOKING_REMINDER_SECRET', 'crown_booking_reminder_secret');
+   select vault.create_secret('YOUR_SUPABASE_SECRET_KEY', 'crown_booking_reminder_service_role_key');
    ```
    Затем создать задание Cron:
    ```sql
@@ -98,14 +98,14 @@
        url := (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_url'),
        headers := jsonb_build_object(
          'Content-Type', 'application/json',
-         'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_secret')
+         'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_service_role_key')
        ),
        body := '{}'::jsonb
      );
      $
    );
    ```
-   Значения в Vault не помещать в GitHub и frontend.
+   Service role key хранить только в Vault; не помещать его в GitHub, frontend или сообщения.
 
 Переменные frontend:
 - `VITE_SUPABASE_URL`
