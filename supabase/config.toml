@@ -1,0 +1,7 @@
+project_id = "crown-billiards"
+
+[functions.create-booking]
+verify_jwt = false
+
+[functions.telegram-admin]
+verify_jwt = false
