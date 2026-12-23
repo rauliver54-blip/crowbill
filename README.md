@@ -32,6 +32,7 @@
 - `supabase/functions/create-booking/index.ts` — Edge Function создания брони.
 - `supabase/functions/availability/index.ts` — Edge Function получения свободных интервалов по залу, дате и длительности.
 - `supabase/functions/submit-payment/index.ts` — отправка выбранного способа оплаты администратору; не подтверждает платёж.
+- Публичные Edge Functions читают JSON-поток с жёстким ограничением размера тела запроса (не полагаются только на заголовок `Content-Length`).
 - `supabase/functions/telegram-admin/index.ts` — защищённый webhook Telegram для управления залами, услугами, способами оплаты, расписанием, часовым поясом и проверкой платежей.
 - `src/components/BookingForm.tsx` — форма получает свободное время с backend; клиент не вводит произвольное время вручную.
 - `supabase/config.toml` — конфигурация Edge Functions.
