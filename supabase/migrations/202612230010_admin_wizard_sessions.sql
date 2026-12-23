@@ -13,3 +13,5 @@ create table if not exists public.admin_wizard_sessions (
 );
 alter table public.admin_wizard_sessions enable row level security;
 revoke all on public.admin_wizard_sessions from anon, authenticated;
+
+grant all on public.admin_wizard_sessions to service_role;
