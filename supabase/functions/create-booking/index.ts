@@ -167,7 +167,6 @@ Deno.serve(async (req) => {
         `Начало: ${when}`,
         `Длительность: ${duration} мин.`,
         ...(bookingServices?.length ? ["Услуги:", ...bookingServices.map((item: any) => `• ${item.service_name} × ${item.quantity} — ${item.line_total} ₽`)] : []),
-        ...(promoCode ? [`Промокод: ${promoCode} · скидка ${booking.discount_total ?? 0} ₽`] : []),
         `Итого: ${booking.total_amount} ₽`,
         `Предоплата 50%: ${booking.deposit_amount} ₽`,
         `Остаток на месте: ${Number(booking.total_amount) - Number(booking.deposit_amount)} ₽`,
