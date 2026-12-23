@@ -365,7 +365,7 @@ Deno.serve(async (req) => {
       if(!match) await answerCallback(callback.id,"Некорректная запись.");
       else {await showEntityCard(chatId,messageId,match[1] as WizardTable,match[2]);await answerCallback(callback.id);}
     } else if (data.startsWith("field:")) {
-      const match=data.match(/^field:(r|s|p|c):([0-9a-f-]{36}):([a-z_]+)$/i);
+      const match=data.match(/^field:(r|s|p):([0-9a-f-]{36}):([a-z_]+)$/i);
       if(!match) await answerCallback(callback.id,"Некорректное поле.");
       else {
         const table=(match[1]==="r"?"rooms":match[1]==="s"?"services":"payment_methods") as WizardTable,field=wizardFields[table].find(x=>x.key===match[3]);
