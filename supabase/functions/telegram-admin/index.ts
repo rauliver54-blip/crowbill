@@ -4,7 +4,7 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET")!;
-const ownerTelegramId = Deno.env.get("OWNER_TELEGRAM_ID")!;
+const ownerTelegramId = Deno.env.get("OWNER_TELEGRAM_ID")?.trim() ?? "";
 
 const db = createClient(supabaseUrl, serviceRoleKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -259,18 +259,35 @@ Deno.serve(async (req) => {
 
   // The owner ID is provisioned from a server secret; no public self-registration.
   if (String(fromId) === ownerTelegramId) {
-    await db.from("admin_users").upsert({
+    const { error: provisionError } = await db.from("admin_users").upsert({
       telegram_user_id: fromId,
       display_name: [actor.first_name, actor.last_name].filter(Boolean).join(" "),
       is_active: true,
     }, { onConflict: "telegram_user_id" });
+    if (provisionError) {
+      console.error("Owner provisioning failed", {
+        code: provisionError.code,
+        message: provisionError.message,
+      });
+      await send(chatId, "Не удалось зарегистрировать владельца в базе данных. Проверьте журналы Edge Function telegram-admin в Supabase.");
+      return new Response("ok");
+    }
   }
 
-  const { data: admin } = await db.from("admin_users")
+  const { data: admin, error: adminLookupError } = await db.from("admin_users")
     .select("telegram_user_id")
     .eq("telegram_user_id", fromId)
     .eq("is_active", true)
     .maybeSingle();
+
+  if (adminLookupError) {
+    console.error("Admin lookup failed", {
+      code: adminLookupError.code,
+      message: adminLookupError.message,
+    });
+    await send(chatId, "Не удалось проверить права администратора из-за ошибки базы данных. Проверьте журналы Edge Function telegram-admin в Supabase.");
+    return new Response("ok");
+  }
 
   if (!admin) {
     if (callback?.id) await answerCallback(callback.id, "Доступ закрыт.");
