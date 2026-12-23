@@ -136,7 +136,8 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
     field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть форму. Примените миграции 010 и 011.");return;}
-  await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${field.kind==="choice"?"Введите percent для процента или fixed для фиксированной суммы.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-»."}`,{force_reply:true,selective:true});
+  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${field.kind==="choice"?"Введите percent для процента или fixed для фиксированной суммы.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-»."}`,{force_reply:true,selective:true});
+  try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
@@ -236,7 +237,7 @@ Deno.serve(async (req) => {
   if (!callback && text && message?.reply_to_message?.from?.is_bot === true) {
     const {data:session}=await db.from("admin_wizard_sessions").select("*")
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
-    if(session) {
+    if(session && session.prompt_message_id===message.reply_to_message.message_id) {
       const table=session.entity_table as WizardTable;
       const field=session.action==="create"?wizardFields[table][session.step]:wizardFields[table].find(x=>x.key===session.field_name);
       if(!field){await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Форма устарела. Откройте раздел заново.");return new Response("ok");}
