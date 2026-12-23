@@ -121,14 +121,13 @@ async function showAvailabilityGrid(chatId: number, messageId: number, roomId: s
 }
 
 
-type WizardTable = "rooms" | "services" | "payment_methods" | "promo_codes";
+type WizardTable = "rooms" | "services" | "payment_methods";
 const wizardFields: Record<WizardTable, {key:string;label:string;kind:string}[]> = {
   rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"},{key:"image_url",label:"Ссылка на фотографию (или «-»)",kind:"url"}],
   services: [{key:"name",label:"Название услуги",kind:"text"},{key:"price",label:"Цена (₽)",kind:"money"},{key:"unit",label:"Единица (например: шт., час)",kind:"text"},{key:"description",label:"Описание",kind:"text"}],
   payment_methods: [{key:"title",label:"Название способа оплаты",kind:"text"},{key:"instructions",label:"Инструкция для клиента",kind:"text"},{key:"payment_url",label:"Ссылка на оплату (или «-»)",kind:"url"},{key:"requisites",label:"Реквизиты (или «-»)",kind:"text"}],
-  promo_codes: [{key:"code",label:"Промокод (3–24 символа: A–Z, 0–9, _ или -)",kind:"code"},{key:"discount_type",label:"Тип скидки: percent или fixed",kind:"choice"},{key:"discount_value",label:"Размер скидки",kind:"money"},{key:"max_uses",label:"Лимит использований (или «-» без лимита)",kind:"optional_number"}],
 };
-function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":table==="services"?"Услуги":table==="payment_methods"?"Способы оплаты":"Промокоды";}
+function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":table==="services"?"Услуги":"Способы оплаты";}
 const siteTextFields = [
   {key:"hero_eyebrow",label:"Надпись над главным заголовком"},
   {key:"hero_title",label:"Главный заголовок"},
@@ -155,7 +154,6 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
   const field=fields[step];
   if(action==="edit" && entityId && Object.keys(payload).length===0){
     const {data:current}=await db.from(table).select("*").eq("id",entityId).maybeSingle();
-    if(current && table==="promo_codes") payload={discount_type:current.discount_type,discount_value:current.discount_value};
   }
   const {error}=await db.from("admin_wizard_sessions").upsert({
     telegram_user_id:userId,chat_id:chatId,entity_table:table,action,entity_id:entityId,
@@ -167,16 +165,15 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
-  if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]]);return;}
-  const label=table==="payment_methods"?item.title:table==="promo_codes"?item.code:item.name;
+  if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]);return;}
+  const label=table==="payment_methods"?item.title:item.name;
   const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}\nФото: ${escapeHtml(item.image_url??"—")}`:
     table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
-    table==="payment_methods"?`Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`:
-    `Скидка: ${item.discount_type==="percent"?item.discount_value+"%":item.discount_value+" ₽"}\nИспользований: ${item.uses_count??0}${item.max_uses==null?"":" / "+item.max_uses}`;
+    `Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`;
   const fields=wizardFields[table];
-  const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table==="rooms"?"r":table==="services"?"s":table==="payment_methods"?"p":"c"}:${id}:${field.key}`}]);
+  const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table==="rooms"?"r":table==="services"?"s":"p"}:${id}:${field.key}`}]);
   keyboard.push([{text:item.is_active?"Выключить":"Включить",callback_data:`toggle:${table}:${id}`}]);
-  keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]);
+  keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
   await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
 }
 Deno.serve(async (req) => {
@@ -282,16 +279,12 @@ Deno.serve(async (req) => {
       const value=text.trim();
       let parsed:unknown=value;
       if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
-      if(field.kind==="code") { if(!/^[A-Z0-9_-]{3,24}$/.test(value.toUpperCase())){await sendWizardRetry(chatId,fromId,"Код: 3–24 символа A–Z, 0–9, _ или -.");return new Response("ok");} parsed=value.toUpperCase(); }
-      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v) || (v==="percent" && Number(session.payload?.discount_value)>=100)){await sendWizardRetry(chatId,fromId,"Введите percent или fixed; процентная скидка должна быть меньше 100.");return new Response("ok");} parsed=v; }
-      else if(field.kind==="optional_number" && value==="-") parsed=null;
-      else if(field.kind==="number"||field.kind==="money"||field.kind==="optional_number"){
+      if(field.kind==="number"||field.kind==="money"){
         const n=Number(value.replace(",","."));
-        if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)||(field.kind==="optional_number"&&(!Number.isInteger(n)||n<1||n>1000000))){
+        if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)){
           await sendWizardRetry(chatId,fromId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.");return new Response("ok");
         }
         parsed=n;
-        if(field.key==="discount_value" && (n<=0 || (session.payload?.discount_type==="percent" && n>=100))){await sendWizardRetry(chatId,fromId,"Для процента укажите значение от 1 до 99,99; для фиксированной скидки — больше 0.");return new Response("ok");}
       } else if(field.kind==="url"){
         if(value!=="-"){try{const u=new URL(value);if(!["https:","http:"].includes(u.protocol))throw new Error();parsed=u.toString();}catch{await sendWizardRetry(chatId,fromId,"Введите корректную ссылку http(s) или «-».");return new Response("ok");}}
         else parsed=null;
@@ -312,7 +305,7 @@ Deno.serve(async (req) => {
         await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
         if(write.error||!write.data) await send(chatId,"Не удалось сохранить изменения. Проверьте обязательные поля и повторите попытку.");
         else {
-          await send(chatId,session.action==="create"?"Запись создана и выключена. Включите её кнопкой в карточке.":"Изменения сохранены.",{inline_keyboard:[[{text:"Открыть запись",callback_data:`item:${table}:${write.data.id}`}],[{text:"К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]]});
+          await send(chatId,session.action==="create"?"Запись создана и выключена. Включите её кнопкой в карточке.":"Изменения сохранены.",{inline_keyboard:[[{text:"Открыть запись",callback_data:`item:${table}:${write.data.id}`}],[{text:"К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]});
         }
       }
       return new Response("ok");
@@ -330,7 +323,6 @@ Deno.serve(async (req) => {
         [{text:"Бронирования",callback_data:"menu:bookings"}],
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
         [{text:"Способы оплаты",callback_data:"menu:payments"}],
-        [{text:"Промокоды",callback_data:"menu:promos"}],
         [{text:"Тексты сайта",callback_data:"menu:content"}],
         [{text:"Расписание клуба",callback_data:"menu:hours"}]
       ]);
@@ -352,11 +344,11 @@ Deno.serve(async (req) => {
       const key=data.slice("content:edit:".length);
       if(!siteTextFields.some(field=>field.key===key)) await answerCallback(callback.id,"Неизвестный текст.");
       else {await promptSiteText(chatId,fromId,key);await answerCallback(callback.id);}
-    } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments" || data === "menu:promos") {
-      const table:WizardTable=data==="menu:rooms"?"rooms":data==="menu:services"?"services":data==="menu:payments"?"payment_methods":"promo_codes";
-      const field=table==="payment_methods"?"title":table==="promo_codes"?"code":"name";
+    } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments") {
+      const table:WizardTable=data==="menu:rooms"?"rooms":data==="menu:services"?"services":"payment_methods";
+      const field=table==="payment_methods"?"title":"name";
       const listQuery=db.from(table).select("*");
-      const {data:items,error}=table==="promo_codes"?await listQuery.order("created_at",{ascending:false}):await listQuery.order("sort_order");
+      const {data:items,error}=await listQuery.order("sort_order");
       if(error) await answerCallback(callback.id,"Не удалось загрузить список.");
       else {
         const keyboard=(items??[]).map((item:any)=>[{text:`${item.is_active?"🟢":"⚪"} ${String(item[field]).slice(0,48)}`,callback_data:`item:${table}:${item.id}`}]);
@@ -367,22 +359,22 @@ Deno.serve(async (req) => {
       }
     } else if (data.startsWith("add:")) {
       const table=data.slice(4) as WizardTable;
-      if(!["rooms","services","payment_methods","promo_codes"].includes(table)) await answerCallback(callback.id,"Неизвестный раздел.");
+      if(!["rooms","services","payment_methods"].includes(table)) await answerCallback(callback.id,"Неизвестный раздел.");
       else {await promptWizard(chatId,fromId,table,"create",null,0,{},null);await answerCallback(callback.id);}
     } else if (data.startsWith("item:")) {
-      const match=data.match(/^item:(rooms|services|payment_methods|promo_codes):([0-9a-f-]{36})$/i);
+      const match=data.match(/^item:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
       if(!match) await answerCallback(callback.id,"Некорректная запись.");
       else {await showEntityCard(chatId,messageId,match[1] as WizardTable,match[2]);await answerCallback(callback.id);}
     } else if (data.startsWith("field:")) {
       const match=data.match(/^field:(r|s|p|c):([0-9a-f-]{36}):([a-z_]+)$/i);
       if(!match) await answerCallback(callback.id,"Некорректное поле.");
       else {
-        const table=(match[1]==="r"?"rooms":match[1]==="s"?"services":match[1]==="p"?"payment_methods":"promo_codes") as WizardTable,field=wizardFields[table].find(x=>x.key===match[3]);
+        const table=(match[1]==="r"?"rooms":match[1]==="s"?"services":"payment_methods") as WizardTable,field=wizardFields[table].find(x=>x.key===match[3]);
         if(!field) await answerCallback(callback.id,"Поле недоступно.");
         else {await promptWizard(chatId,fromId,table,"edit",field.key,0,{},match[2]);await answerCallback(callback.id);}
       }
     } else if (data.startsWith("toggle:")) {
-      const match=data.match(/^toggle:(rooms|services|payment_methods|promo_codes):([0-9a-f-]{36})$/i);
+      const match=data.match(/^toggle:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
       if(!match) await answerCallback(callback.id,"Некорректная кнопка.");
       else {
         const table=match[1] as WizardTable,id=match[2];
@@ -570,7 +562,6 @@ Deno.serve(async (req) => {
       [{text:"Бронирования",callback_data:"menu:bookings"}],
       [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
       [{text:"Способы оплаты",callback_data:"menu:payments"}],
-      [{text:"Промокоды",callback_data:"menu:promos"}],
       [{text:"Тексты сайта",callback_data:"menu:content"}],
       [{text:"Расписание клуба",callback_data:"menu:hours"}]
     ]
