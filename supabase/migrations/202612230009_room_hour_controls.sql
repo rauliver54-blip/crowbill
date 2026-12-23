@@ -41,9 +41,6 @@ begin
   if not exists (select 1 from public.rooms where id = p_room_id and is_active = true) then
     raise exception 'Room is unavailable' using errcode = 'P0002';
   end if;
-  -- Serialize manual blocks against booking creation, which takes FOR SHARE
-  -- on the same room row in create_booking().
-  perform 1 from public.rooms where id = p_room_id for update;
 
   select value->>'timezone' into v_timezone
     from public.club_settings where key = 'timezone';
@@ -117,6 +114,9 @@ begin
   if not exists (select 1 from public.rooms where id = p_room_id and is_active = true) then
     raise exception 'Room is unavailable' using errcode = 'P0002';
   end if;
+  -- Serialize manual blocks against booking creation, which takes FOR SHARE
+  -- on the same room row in create_booking().
+  perform 1 from public.rooms where id = p_room_id for update;
 
   select value->>'timezone' into v_timezone
     from public.club_settings where key = 'timezone';
