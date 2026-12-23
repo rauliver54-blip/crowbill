@@ -261,8 +261,9 @@ Deno.serve(async (req) => {
       if(session.entity_table==="site_content"){
         const key=String(session.field_name??"");
         const value=text==="-" && ["address","phone"].includes(key)?"":text;
-        if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone"].includes(key))||value.length>1000){
-          await sendWizardRetry(chatId,fromId,"Текст пустой или слишком длинный. Допустимо до 1000 символов.");
+        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:600;
+        if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone"].includes(key))||value.length>maxLength){
+          await sendWizardRetry(chatId,fromId,`Текст пустой или слишком длинный. Лимит для этого поля: ${maxLength} символов.`);
           return new Response("ok");
         }
         const {error}=await db.from("site_content").upsert({key,value:{text:value},updated_at:new Date().toISOString()},{onConflict:"key"});
