@@ -116,13 +116,14 @@ async function showAvailabilityGrid(chatId: number, messageId: number, roomId: s
 }
 
 
-type WizardTable = "rooms" | "services" | "payment_methods";
+type WizardTable = "rooms" | "services" | "payment_methods" | "promo_codes";
 const wizardFields: Record<WizardTable, {key:string;label:string;kind:string}[]> = {
   rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"}],
   services: [{key:"name",label:"Название услуги",kind:"text"},{key:"price",label:"Цена (₽)",kind:"money"},{key:"unit",label:"Единица (например: шт., час)",kind:"text"},{key:"description",label:"Описание",kind:"text"}],
   payment_methods: [{key:"title",label:"Название способа оплаты",kind:"text"},{key:"instructions",label:"Инструкция для клиента",kind:"text"},{key:"payment_url",label:"Ссылка на оплату (или «-»)",kind:"url"},{key:"requisites",label:"Реквизиты (или «-»)",kind:"text"}],
+  promo_codes: [{key:"code",label:"Промокод (3–24 символа: A–Z, 0–9, _ или -)",kind:"code"},{key:"discount_type",label:"Тип скидки: percent или fixed",kind:"choice"},{key:"discount_value",label:"Размер скидки",kind:"money"},{key:"max_uses",label:"Лимит использований (или «-» без лимита)",kind:"optional_number"}],
 };
-function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":table==="services"?"Услуги":"Способы оплаты";}
+function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":table==="services"?"Услуги":table==="payment_methods"?"Способы оплаты":"Промокоды";}
 async function promptWizard(chatId:number,userId:number,table:WizardTable,action:"create"|"edit",fieldName:string|null,step:number,payload:Record<string,unknown>,entityId:string|null){
   const fields=action==="create"?wizardFields[table]:wizardFields[table].filter(f=>f.key===fieldName);
   const field=fields[step];
@@ -136,7 +137,7 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
   if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]);return;}
-  const label=table==="payment_methods"?item.title:item.name;
+  const label=table==="payment_methods"?item.title:table==="promo_codes"?item.code:item.name;
   const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}`:
     table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
     `Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`;
@@ -237,12 +238,16 @@ Deno.serve(async (req) => {
       const value=text.trim();
       let parsed:unknown=value;
       if(value.length>1200){await send(chatId,"Слишком длинное значение. Повторите ввод.",{force_reply:true});return new Response("ok");}
-      if(field.kind==="number"||field.kind==="money"){
+      if(field.kind==="code") { if(!/^[A-Z0-9_-]{3,24}$/.test(value.toUpperCase())){await send(chatId,"Код: 3–24 символа A–Z, 0–9, _ или -.",{force_reply:true});return new Response("ok");} parsed=value.toUpperCase(); }
+      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v)){await send(chatId,"Введите percent или fixed.",{force_reply:true});return new Response("ok");} parsed=v; }
+      else if(field.kind==="optional_number" && value==="-") parsed=null;
+      else if(field.kind==="number"||field.kind==="money"||field.kind==="optional_number"){
         const n=Number(value.replace(",","."));
-        if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)){
+        if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)||(field.kind==="optional_number"&&(!Number.isInteger(n)||n<1||n>1000000))){
           await send(chatId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.",{force_reply:true});return new Response("ok");
         }
         parsed=n;
+        if(field.key==="discount_value" && (n<=0 || (session.payload?.discount_type==="percent" && n>100))){await send(chatId,"Для процента укажите значение от 1 до 100; для фиксированной скидки — больше 0.",{force_reply:true});return new Response("ok");}
       } else if(field.kind==="url"){
         if(value!=="-"){try{const u=new URL(value);if(!["https:","http:"].includes(u.protocol))throw new Error();parsed=u.toString();}catch{await send(chatId,"Введите корректную ссылку http(s) или «-».",{force_reply:true});return new Response("ok");}}
         else parsed=null;
@@ -255,6 +260,8 @@ Deno.serve(async (req) => {
       if(session.action==="create"&&session.step+1<wizardFields[table].length){
         await promptWizard(chatId,fromId,table,"create",null,session.step+1,payload,null);
       } else {
+        if(table==="payment_methods" && session.action==="create" && !payload.payment_url && !payload.requisites && !payload.instructions){await send(chatId,"Добавьте хотя бы один вариант: инструкцию, ссылку или реквизиты. Форма закрыта; начните добавление заново.");return new Response("ok");}
+        if(table==="promo_codes" && session.action==="create" && payload.discount_type==="percent" && Number(payload.discount_value)>100){await send(chatId,"Процент скидки не может превышать 100%. Форма закрыта; начните заново.");return new Response("ok");}
         const write= session.action==="create"
           ? await db.from(table).insert({...payload,is_active:false}).select("id").single()
           : await db.from(table).update(payload).eq("id",session.entity_id).select("id").maybeSingle();
@@ -287,7 +294,7 @@ Deno.serve(async (req) => {
       await answerCallback(callback.id);
     } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments") {
       const table:WizardTable=data==="menu:rooms"?"rooms":data==="menu:services"?"services":"payment_methods";
-      const field=table==="payment_methods"?"title":"name";
+      const field=table==="payment_methods"?"title":table==="promo_codes"?"code":"name";
       const {data:items,error}=await db.from(table).select("*").order("sort_order");
       if(error) await answerCallback(callback.id,"Не удалось загрузить список.");
       else {
@@ -299,10 +306,10 @@ Deno.serve(async (req) => {
       }
     } else if (data.startsWith("add:")) {
       const table=data.slice(4) as WizardTable;
-      if(!["rooms","services","payment_methods"].includes(table)) await answerCallback(callback.id,"Неизвестный раздел.");
+      if(!["rooms","services","payment_methods","promo_codes"].includes(table)) await answerCallback(callback.id,"Неизвестный раздел.");
       else {await promptWizard(chatId,fromId,table,"create",null,0,{},null);await answerCallback(callback.id);}
     } else if (data.startsWith("item:")) {
-      const match=data.match(/^item:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
+      const match=data.match(/^item:(rooms|services|payment_methods|promo_codes):([0-9a-f-]{36})$/i);
       if(!match) await answerCallback(callback.id,"Некорректная запись.");
       else {await showEntityCard(chatId,messageId,match[1] as WizardTable,match[2]);await answerCallback(callback.id);}
     } else if (data.startsWith("field:")) {
@@ -314,7 +321,7 @@ Deno.serve(async (req) => {
         else {await promptWizard(chatId,fromId,table,"edit",field.key,0,{},match[2]);await answerCallback(callback.id);}
       }
     } else if (data.startsWith("toggle:")) {
-      const match=data.match(/^toggle:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
+      const match=data.match(/^toggle:(rooms|services|payment_methods|promo_codes):([0-9a-f-]{36})$/i);
       if(!match) await answerCallback(callback.id,"Некорректная кнопка.");
       else {
         const table=match[1] as WizardTable,id=match[2];
