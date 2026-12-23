@@ -39,13 +39,13 @@ begin
   );
   v_key := encode(digest(p_bucket || ':' || p_identity, 'sha256'), 'hex');
 
-  insert into public.api_rate_limits (bucket_key, window_started_at, hit_count, updated_at)
+  insert into public.api_rate_limits as current_limits (bucket_key, window_started_at, hit_count, updated_at)
   values (v_key, v_window, 1, now())
   on conflict (bucket_key) do update
     set window_started_at = excluded.window_started_at,
         hit_count = case
-          when public.api_rate_limits.window_started_at = excluded.window_started_at
-            then public.api_rate_limits.hit_count + 1
+          when current_limits.window_started_at = excluded.window_started_at
+            then current_limits.hit_count + 1
           else 1
         end,
         updated_at = now()
