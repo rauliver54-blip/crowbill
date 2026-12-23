@@ -297,7 +297,8 @@ Deno.serve(async (req) => {
     } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments" || data === "menu:promos") {
       const table:WizardTable=data==="menu:rooms"?"rooms":data==="menu:services"?"services":data==="menu:payments"?"payment_methods":"promo_codes";
       const field=table==="payment_methods"?"title":table==="promo_codes"?"code":"name";
-      const {data:items,error}=await db.from(table).select("*").order("sort_order");
+      const listQuery=db.from(table).select("*");
+      const {data:items,error}=table==="promo_codes"?await listQuery.order("created_at",{ascending:false}):await listQuery.order("sort_order");
       if(error) await answerCallback(callback.id,"Не удалось загрузить список.");
       else {
         const keyboard=(items??[]).map((item:any)=>[{text:`${item.is_active?"🟢":"⚪"} ${String(item[field]).slice(0,48)}`,callback_data:`item:${table}:${item.id}`}]);
