@@ -484,8 +484,8 @@ Deno.serve(async (req) => {
           ]);
           const zone=String(tz?.value?.timezone??"Europe/Moscow");
           const when=new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone});
-          const servicesText=(serviceRows??[]).map((x:any)=>`${escapeHtml(x.service_name)} × ${x.quantity} — ${x.line_total} ₽`).join("\\n")||"Нет";
-          const paymentsText=(paymentRows??[]).map((x:any)=>`${escapeHtml(x.status)} — ${x.amount} ₽`).join("\\n")||"Нет";
+          const servicesText=(serviceRows??[]).map((x:any)=>`${escapeHtml(x.service_name)} × ${x.quantity} — ${x.line_total} ₽`).join("\n")||"Нет";
+          const paymentsText=(paymentRows??[]).map((x:any)=>`${escapeHtml(x.status)} — ${x.amount} ₽`).join("\n")||"Нет";
           const details=[
             `<b>Бронь ${escapeHtml(b.public_code)}</b>`,
             `Зал: ${escapeHtml(room?.name??"не найден")}`,
@@ -495,11 +495,11 @@ Deno.serve(async (req) => {
             `Статус: ${escapeHtml(b.status)}`,
             `Зал: ${b.room_price} ₽ · услуги: ${b.services_total} ₽`,
             `Итого: ${b.total_amount} ₽ · предоплата: ${b.deposit_amount} ₽ · остаток: ${b.remaining_amount} ₽`,
-            `Доп. услуги:\\n${servicesText}`,
-            `Платежи:\\n${paymentsText}`,
+            `Доп. услуги:\n${servicesText}`,
+            `Платежи:\n${paymentsText}`,
             b.customer_note? `Комментарий клиента: ${escapeHtml(b.customer_note.slice(0,400))}` : "",
             b.admin_note? `Комментарий администратора: ${escapeHtml(b.admin_note.slice(0,400))}` : ""
-          ].filter(Boolean).join("\\n");
+          ].filter(Boolean).join("\n");
           const keyboard:any[][]=[];
           if(b.status==="awaiting_manual_review") keyboard.push([{text:"Подтвердить оплату",callback_data:`booking:approve:${code}`},{text:"Отклонить оплату",callback_data:`booking:reject:${code}`}]);
           if(b.status==="confirmed") keyboard.push([{text:"Отметить посещение завершённым",callback_data:`booking:complete:${code}`}]);
