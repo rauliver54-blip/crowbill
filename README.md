@@ -33,7 +33,7 @@
 - `supabase/migrations/202612230009_room_hour_controls.sql` — ручное закрытие часовых интервалов отдельно для каждого зала и даты; ручные блокировки учитываются при выдаче свободных получасовых слотов и проверяются на уровне БД при создании брони.
 - `supabase/migrations/202612230010_admin_wizard_sessions.sql` — временное серверное хранение пошаговых форм Telegram-администратора с ограничением срока действия и RLS.
 - `supabase/migrations/202612230011_site_content_admin.sql` — разрешение редактирования публичных текстов сайта через Telegram.
-- `supabase/functions/create-booking/index.ts` — Edge Function создания брони.
+- `supabase/functions/create-booking/index.ts` — Edge Function создания брони, серверного применения промокода и уведомления администратора о новой заявке.
 - `supabase/functions/availability/index.ts` — Edge Function получения свободных интервалов по залу, дате и длительности.
 - `supabase/functions/submit-payment/index.ts` — отправка выбранного способа оплаты администратору; не подтверждает платёж.
 - Публичные Edge Functions читают JSON-поток с жёстким ограничением размера тела запроса (не полагаются только на заголовок `Content-Length`).
