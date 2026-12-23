@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
         name: parts[0].slice(0, 100), price, unit: parts[2].slice(0, 30), is_active: false
       }).select("id, name").single();
       await send(chatId, error ? "Не удалось создать услугу: " + escapeHtml(error.message) :
-        `Услуга <b>${escapeHtml(data.name)}</b> создана и выключена. ID: <code>${data.id}</code>. Активируйте её в следующем обновлении панели.`);
+        `Услуга <b>${escapeHtml(data.name)}</b> создана и выключена. ID: <code>${data.id}</code>. Включите её командой /service_toggle UUID.`);
     }
   } else if (text.startsWith("/service_toggle ")) {
     const id = text.slice(16).trim();
@@ -200,7 +200,7 @@ Deno.serve(async (req) => {
         payment_url: parts[2] || null, requisites: parts[3] || null, is_active: false
       }).select("id, title").single();
       await send(chatId, error ? "Не удалось сохранить способ оплаты: " + escapeHtml(error.message) :
-        `Способ оплаты <b>${escapeHtml(data.title)}</b> сохранён выключенным. ID: <code>${data.id}</code>. Его публикацию добавим в следующем этапе.`);
+        `Способ оплаты <b>${escapeHtml(data.title)}</b> сохранён выключенным. ID: <code>${data.id}</code>. Включите его командой /payment_toggle UUID.`);
     }
   } else if (text === "/bookings") {
     const { data, error } = await db.from("bookings")
@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
       await send(chatId, lines.join("\n\n"));
     }
   } else if (text.startsWith("/confirm ") || text.startsWith("/reject ")) {
-    const [command, code] = text.split(/\\s+/, 2);
+    const [command, code] = text.split(/\s+/, 2);
     if (!code || !/^[A-F0-9]{8,16}$/i.test(code)) {
       await send(chatId, "Формат: /confirm КОД или /reject КОД");
     } else {
