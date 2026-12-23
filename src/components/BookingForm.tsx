@@ -81,7 +81,14 @@ export default function BookingForm() {
   const roomCost = useMemo(() => selectedRoom ? Number(selectedRoom.hourly_rate) * duration / 60 : 0, [selectedRoom, duration]);
   const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
   const estimate = roomCost + serviceCost;
-  const minDate = new Date().toISOString().slice(0, 10);
+  const clubDateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Moscow",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const clubDate = Object.fromEntries(clubDateParts.map((part) => [part.type, part.value]));
+  const minDate = `${clubDate.year}-${clubDate.month}-${clubDate.day}`;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
