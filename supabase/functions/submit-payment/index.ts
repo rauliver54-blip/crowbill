@@ -7,6 +7,34 @@ const headersFor = (origin: string | null) => ({
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
 });
+async function readJsonLimited(req: Request, maxBytes: number): Promise<{ value: any } | { error: "too_large" | "invalid" }> {
+  const reader = req.body?.getReader();
+  if (!reader) return { error: "invalid" };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { error: "too_large" };
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { error: "invalid" };
+  }
+}
+
 function clientIdentity(req: Request) {
   // The final address in a forwarded chain is the address added by the nearest trusted proxy.
   const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean).at(-1);
@@ -38,11 +66,17 @@ Deno.serve(async (req) => {
   const allowed = await checkRateLimit(db, req);
   if (allowed === null) return new Response(JSON.stringify({ error: "Payment service is temporarily unavailable" }), { status: 503, headers });
   if (!allowed) return new Response(JSON.stringify({ error: "Too many payment submissions. Please wait a few minutes." }), { status: 429, headers: { ...headers, "Retry-After": "600" } });
-  const contentLength = Number(req.headers.get("content-length") ?? 0);
-  if (contentLength > 4000) return new Response(JSON.stringify({ error: "Request is too large" }), { status: 413, headers });
-
-  let body: any;
-  try { body = await req.json(); } catch { return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400, headers }); }
+  const parsed = await readJsonLimited(req, 4000);
+  if ("error" in parsed) {
+    const tooLarge = parsed.error === "too_large";
+    return new Response(JSON.stringify({ error: tooLarge ? "Request is too large" : "Invalid JSON" }), {
+      status: tooLarge ? 413 : 400, headers,
+    });
+  }
+  const body = parsed.value;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400, headers });
+  }
   if (typeof body.booking_code !== "string" || typeof body.payment_method_id !== "string" ||
       !/^[A-F0-9]{8,16}$/i.test(body.booking_code.trim()) ||
       !/^[0-9a-f-]{36}$/i.test(body.payment_method_id)) {
