@@ -29,6 +29,10 @@ begin
   if v_local_start::date <> v_local_end::date then
     raise exception 'Booking must fit within the same local business day' using errcode = '22023';
   end if;
+  if extract(minute from v_local_start)::integer % 30 <> 0
+     or extract(second from v_local_start) <> 0 then
+    raise exception 'Booking start must be on a 30-minute boundary' using errcode = '22023';
+  end if;
 
   select * into v_hours
     from public.opening_hours
@@ -73,6 +77,9 @@ begin
   if p_duration_minutes is null or p_duration_minutes < 30
      or p_duration_minutes > 720 or p_duration_minutes % 30 <> 0 then
     raise exception 'Invalid booking duration' using errcode = '22023';
+  end if;
+  if p_local_date is null then
+    raise exception 'Booking date is required' using errcode = '22023';
   end if;
   if not exists (select 1 from public.rooms where id = p_room_id and is_active = true) then
     raise exception 'Room is unavailable' using errcode = 'P0002';
