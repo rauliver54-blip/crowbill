@@ -44,7 +44,7 @@ export default function App() {
   const heroEyebrow = siteText.hero_eyebrow || "PREMIUM BILLIARD CLUB";
   const heroCopy = siteText.hero_copy || "Пространство, где встречаются мастерство, атмосфера и безупречный сервис.";
   const aboutCopy = siteText.about_copy || "Премиальная атмосфера, продуманные детали и пространство для тех, кто ценит качество отдыха.";
-  const address = siteText.address || "Адрес клуба будет добавлен";
+  const address = siteText.address ?? "Адрес клуба будет добавлен";
 
   return (
     <main>
@@ -119,7 +119,7 @@ export default function App() {
 
       <footer id="contacts">
         <a className="brand" href="#"><span className="brand-mark"><Crown size={17} /></span><span>CROWN <i>BILLIARDS</i></span></a>
-        <span><MapPin size={14} /> {address}</span>
+        {address && <span><MapPin size={14} /> {address}</span>}
         {siteText.phone && <span><Phone size={14} /> {siteText.phone}</span>}
         <small>© CROWN BILLIARDS</small>
       </footer>
