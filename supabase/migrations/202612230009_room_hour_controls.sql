@@ -68,7 +68,7 @@ begin
        or v_start < ((p_local_date + v_hours.opens_at) at time zone v_timezone)
        or v_end > ((p_local_date + v_hours.closes_at) at time zone v_timezone) then
       status := 'outside_hours';
-    elsif v_end <= v_now then
+    elsif v_start <= v_now then
       status := 'past';
     elsif exists (
       select 1 from public.bookings b
@@ -140,8 +140,8 @@ begin
        or v_end > ((p_local_date + v_hours.closes_at) at time zone v_timezone) then
       raise exception 'Cannot block time outside configured opening hours' using errcode = '22023';
     end if;
-    if v_end <= now() then
-      raise exception 'Cannot change a past hour' using errcode = '22023';
+    if v_start <= now() then
+      raise exception 'Cannot change a past or already started hour' using errcode = '22023';
     end if;
     if exists (
       select 1 from public.bookings b
