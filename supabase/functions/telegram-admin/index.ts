@@ -20,13 +20,99 @@ async function telegram(method: string, body: Record<string, unknown>) {
   return response;
 }
 
-async function send(chatId: number, text: string) {
+async function send(chatId: number, text: string, replyMarkup?: Record<string, unknown>) {
   return telegram("sendMessage", {
     chat_id: chatId,
     text,
     parse_mode: "HTML",
     disable_web_page_preview: true,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
+}
+
+async function answerCallback(callbackId: string, text?: string) {
+  return telegram("answerCallbackQuery", {
+    callback_query_id: callbackId,
+    ...(text ? { text, show_alert: true } : {}),
+  });
+}
+
+async function editMessage(chatId: number, messageId: number, text: string, keyboard: unknown[][]) {
+  return telegram("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: { inline_keyboard: keyboard },
+  });
+}
+
+function localDateAtOffset(timezone: string, offset: number) {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const base = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day) + offset));
+  return base.toISOString().slice(0, 10);
+}
+
+async function showAvailabilityGrid(chatId: number, messageId: number, roomId: string, offset: number) {
+  const [{ data: room, error: roomError }, { data: tzRow, error: tzError }] = await Promise.all([
+    db.from("rooms").select("name").eq("id", roomId).maybeSingle(),
+    db.from("club_settings").select("value").eq("key", "timezone").maybeSingle(),
+  ]);
+  if (roomError || tzError || !room || !tzRow?.value?.timezone) {
+    await editMessage(chatId, messageId, "Не удалось загрузить зал или часовой пояс клуба.", []);
+    return;
+  }
+  const timezone = String(tzRow.value.timezone);
+  const date = localDateAtOffset(timezone, offset);
+  const { data: hours, error } = await db.rpc("get_room_hour_grid", {
+    p_room_id: roomId, p_local_date: date,
+  });
+  if (error || !Array.isArray(hours)) {
+    await editMessage(chatId, messageId, "Не удалось загрузить доступность. Проверьте применение миграции 009.", [
+      [{ text: "Назад к датам", callback_data: `av:r:${roomId}` }],
+    ]);
+    return;
+  }
+
+  const statusLabels: Record<string, string> = {
+    available: "🟢 свободно",
+    blocked: "🔴 закрыто вручную",
+    booked: "❌ бронь",
+    outside_hours: "⚫ вне графика",
+    past: "▫️ прошло",
+  };
+  const dateLabel = new Date(date + "T12:00:00Z").toLocaleDateString("ru-RU", {
+    timeZone: timezone, weekday: "long", day: "2-digit", month: "long",
+  });
+  const lines = hours.map((item: any) =>
+    `${String(item.hour_number).padStart(2, "0")}:00 — ${statusLabels[item.status] ?? "недоступно"}`
+  );
+  const keyboard: any[][] = [];
+  for (let i = 0; i < 24; i += 4) {
+    keyboard.push(hours.slice(i, i + 4).map((item: any) => {
+      const hour = Number(item.hour_number);
+      const icon = item.status === "available" ? "🟢" :
+        item.status === "blocked" ? "🔴" :
+        item.status === "booked" ? "❌" :
+        item.status === "past" ? "▫️" : "⚫";
+      return {
+        text: `${icon} ${String(hour).padStart(2, "0")}`,
+        callback_data: `av:t:${roomId}:${offset}:${hour}`,
+      };
+    }));
+  }
+  keyboard.push([
+    { text: "← Залы", callback_data: "av:rooms" },
+    { text: "← Даты", callback_data: `av:r:${roomId}` },
+  ]);
+  await editMessage(chatId, messageId,
+    `<b>${escapeHtml(room.name)}</b>\n${escapeHtml(dateLabel)}\n\n${lines.join("\n")}\n\nНажмите на зелёный час, чтобы закрыть его, или на красный — чтобы снова открыть в пределах графика. Брони и часы работы имеют приоритет.`,
+    keyboard);
 }
 
 Deno.serve(async (req) => {
@@ -76,14 +162,16 @@ Deno.serve(async (req) => {
     return new Response("Bad request", { status: 400 });
   }
 
-  const message = update?.message;
-  // Admin commands can expose customer names and phone numbers. Only accept
-  // commands in a direct one-to-one chat, never in groups or channels.
+  const callback = update?.callback_query;
+  const message = update?.message ?? callback?.message;
+  const actor = callback?.from ?? message?.from;
+  // Admin commands and button callbacks are accepted only in private chats.
   if (message?.chat?.type !== "private") return new Response("ok");
-  const fromId = message?.from?.id;
+  const fromId = actor?.id;
   const chatId = message?.chat?.id;
   const text = typeof message?.text === "string" ? message.text.trim() : "";
-  if (!Number.isSafeInteger(fromId) || !Number.isSafeInteger(chatId) || !text || message?.from?.is_bot) {
+  if (!Number.isSafeInteger(fromId) || !Number.isSafeInteger(chatId) ||
+      (!callback && !text) || actor?.is_bot) {
     return new Response("ok");
   }
 
@@ -91,7 +179,7 @@ Deno.serve(async (req) => {
   if (String(fromId) === ownerTelegramId) {
     await db.from("admin_users").upsert({
       telegram_user_id: fromId,
-      display_name: [message.from.first_name, message.from.last_name].filter(Boolean).join(" "),
+      display_name: [actor.first_name, actor.last_name].filter(Boolean).join(" "),
       is_active: true,
     }, { onConflict: "telegram_user_id" });
   }
@@ -103,14 +191,103 @@ Deno.serve(async (req) => {
     .maybeSingle();
 
   if (!admin) {
-    await send(chatId, "Доступ закрыт. Этот аккаунт не добавлен в список администраторов.");
+    if (callback?.id) await answerCallback(callback.id, "Доступ закрыт.");
+    else await send(chatId, "Доступ закрыт. Этот аккаунт не добавлен в список администраторов.");
     return new Response("ok");
   }
 
-  if (text === "/start" || text === "/help") {
+  if (callback) {
+    const data = typeof callback.data === "string" ? callback.data : "";
+    const messageId = message?.message_id;
+    if (!Number.isSafeInteger(messageId) || typeof callback.id !== "string") return new Response("ok");
+
+    if (data === "av:rooms") {
+      const { data: rooms, error } = await db.from("rooms")
+        .select("id, name").eq("is_active", true).order("sort_order");
+      if (error || !rooms?.length) {
+        await answerCallback(callback.id, "Активные залы не найдены.");
+      } else {
+        const keyboard = rooms.map((room: any) => [{
+          text: room.name.slice(0, 60), callback_data: `av:r:${room.id}`,
+        }]);
+        await editMessage(chatId, messageId, "<b>Свободное время</b>\nВыберите зал:", keyboard);
+        await answerCallback(callback.id);
+      }
+    } else if (data.startsWith("av:r:")) {
+      const roomId = data.slice(5);
+      if (!/^[0-9a-f-]{36}$/i.test(roomId)) {
+        await answerCallback(callback.id, "Некорректный зал.");
+      } else {
+        const { data: room } = await db.from("rooms").select("name").eq("id", roomId).eq("is_active", true).maybeSingle();
+        if (!room) await answerCallback(callback.id, "Зал не найден или выключен.");
+        else {
+          await editMessage(chatId, messageId, `<b>${escapeHtml(room.name)}</b>\nВыберите дату:`, [[
+            { text: "Сегодня", callback_data: `av:d:${roomId}:0` },
+            { text: "Завтра", callback_data: `av:d:${roomId}:1` },
+            { text: "Послезавтра", callback_data: `av:d:${roomId}:2` },
+          ], [{ text: "← Залы", callback_data: "av:rooms" }]]);
+          await answerCallback(callback.id);
+        }
+      }
+    } else if (data.startsWith("av:d:")) {
+      const match = data.match(/^av:d:([0-9a-f-]{36}):([0-2])$/i);
+      if (!match) await answerCallback(callback.id, "Некорректная дата.");
+      else {
+        await showAvailabilityGrid(chatId, messageId, match[1], Number(match[2]));
+        await answerCallback(callback.id);
+      }
+    } else if (data.startsWith("av:t:")) {
+      const match = data.match(/^av:t:([0-9a-f-]{36}):([0-2]):(\d|1\d|2[0-3])$/i);
+      if (!match) await answerCallback(callback.id, "Некорректный час.");
+      else {
+        const roomId = match[1];
+        const offset = Number(match[2]);
+        const hour = Number(match[3]);
+        const timezoneResult = await db.from("club_settings").select("value").eq("key", "timezone").maybeSingle();
+        const timezone = timezoneResult.data?.value?.timezone;
+        if (!timezone) await answerCallback(callback.id, "Сначала настройте часовой пояс клуба.");
+        else {
+          const date = localDateAtOffset(String(timezone), offset);
+          const { data: grid, error: gridError } = await db.rpc("get_room_hour_grid", {
+            p_room_id: roomId, p_local_date: date,
+          });
+          const current = Array.isArray(grid) ? grid.find((item: any) => Number(item.hour_number) === hour) : null;
+          if (gridError || !current) {
+            await answerCallback(callback.id, "Не удалось проверить статус часа.");
+          } else if (current.status !== "available" && current.status !== "blocked") {
+            const reason = current.status === "booked" ? "На этот час уже есть бронь." :
+              current.status === "outside_hours" ? "Этот час вне расписания клуба." : "Прошедшее время нельзя изменить.";
+            await answerCallback(callback.id, reason);
+          } else {
+            const { error } = await db.rpc("set_room_hour_block", {
+              p_room_id: roomId, p_local_date: date, p_hour: hour,
+              p_blocked: current.status === "available", p_telegram_user_id: fromId,
+            });
+            if (error) await answerCallback(callback.id, error.message.includes("booking") ?
+              "Нельзя закрыть час: он пересекается с существующей бронью." :
+              "Не удалось изменить доступность часа.");
+            else {
+              await showAvailabilityGrid(chatId, messageId, roomId, offset);
+              await answerCallback(callback.id, current.status === "available" ? "Час закрыт." : "Час снова доступен.");
+            }
+          }
+        }
+      }
+    } else {
+      await answerCallback(callback.id, "Кнопка устарела. Откройте /availability заново.");
+    }
+    return new Response("ok");
+  }
+
+  if (text === "/availability") {
+    await send(chatId, "<b>Свободное время CROWN BILLIARDS</b>\nВыберите зал:", {
+      inline_keyboard: [[{ text: "Выбрать зал", callback_data: "av:rooms" }]],
+    });
+  } else if (text === "/start" || text === "/help") {
     await send(chatId,
       "<b>CROWN BILLIARDS — управление</b>\n\n" +
       "/bookings — ближайшие бронирования\n" +
+      "/availability — управление свободным временем по залам\n" +
       "/hours — расписание по дням недели\n" +
       "/hours_set ДЕНЬ | ЧЧ:ММ | ЧЧ:ММ — задать часы (1=Пн ... 7=Вс)\n" +
       "/hours_closed ДЕНЬ — закрыть выбранный день\n" +
