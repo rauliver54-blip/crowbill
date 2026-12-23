@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   let sent = 0;
   let failed = 0;
 
-  for (const booking of bookings ?? []) {
+  await Promise.all((bookings ?? []).map(async (booking: any) => {
     const when = new Date(booking.starts_at).toLocaleString("ru-RU", { timeZone: timezone });
     const text = [
       "CROWN BILLIARDS · Скорое посещение",
@@ -70,17 +70,19 @@ Deno.serve(async (req) => {
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) {
         failed++;
-        await db.from("bookings").update({ reminder_sent_at: null }).eq("id", booking.booking_id);
+        await db.from("bookings").update({ reminder_claimed_at: null }).eq("id", booking.booking_id);
         console.error("Booking reminder delivery failed", response.status);
       } else {
-        sent++;
+        const { error: markError } = await db.from("bookings").update({ reminder_sent_at: new Date().toISOString(), reminder_claimed_at: null }).eq("id", booking.booking_id);
+        if (markError) { failed++; console.error("Could not mark booking reminder sent", markError.code); }
+        else sent++;
       }
     } catch (notifyError) {
       failed++;
       await db.from("bookings").update({ reminder_sent_at: null }).eq("id", booking.booking_id);
       console.error("Booking reminder delivery failed", notifyError instanceof Error ? notifyError.name : "unknown");
     }
-  }
+  }));
 
   return json(200, { claimed: (bookings ?? []).length, sent, failed });
 });
