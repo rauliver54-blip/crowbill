@@ -101,6 +101,10 @@ Deno.serve(async (req) => {
   const name = payload.customer_name;
   const phone = payload.customer_phone;
   const services = payload.services ?? [];
+  const promoCode = typeof payload.promo_code === "string" ? payload.promo_code.trim().toUpperCase() : "";
+  if (promoCode.length > 24 || (promoCode && !/^[A-Z0-9_-]{3,24}$/.test(promoCode))) {
+    return json(400, { error: "Invalid promo code format" }, corsHeaders);
+  }
 
   if (typeof roomId !== "string" ||
       typeof startsAt !== "string" ||
@@ -135,6 +139,7 @@ Deno.serve(async (req) => {
       ? payload.customer_note.slice(0, 1000)
       : "",
     p_services: services,
+    p_promo_code: promoCode || null,
   });
 
   if (error) {
@@ -153,6 +158,7 @@ Deno.serve(async (req) => {
     booking_code: booking.booking_code,
     total_amount: booking.total_amount,
     deposit_amount: booking.deposit_amount,
+    discount_total: booking.discount_total,
     hold_expires_at: booking.hold_expires_at,
     status: "pending_payment",
   }, corsHeaders);
