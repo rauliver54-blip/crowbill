@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.availability]
 verify_jwt = false
+
+[functions.booking-reminders]
+verify_jwt = false
