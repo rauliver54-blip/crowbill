@@ -136,7 +136,7 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
-  if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]);return;}
+  if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]]);return;}
   const label=table==="payment_methods"?item.title:table==="promo_codes"?item.code:item.name;
   const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}`:
     table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
@@ -145,7 +145,7 @@ async function showEntityCard(chatId:number,messageId:number,table:WizardTable,i
   const fields=wizardFields[table];
   const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table==="rooms"?"r":table==="services"?"s":table==="payment_methods"?"p":"c"}:${id}:${field.key}`}]);
   keyboard.push([{text:item.is_active?"Выключить":"Включить",callback_data:`toggle:${table}:${id}`}]);
-  keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
+  keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]);
   await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
 }
 Deno.serve(async (req) => {
@@ -269,7 +269,7 @@ Deno.serve(async (req) => {
         await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
         if(write.error||!write.data) await send(chatId,"Не удалось сохранить изменения. Проверьте обязательные поля и повторите попытку.");
         else {
-          await send(chatId,session.action==="create"?"Запись создана и выключена. Включите её кнопкой в карточке.":"Изменения сохранены.",{inline_keyboard:[[{text:"Открыть запись",callback_data:`item:${table}:${write.data.id}`}],[{text:"К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]});
+          await send(chatId,session.action==="create"?"Запись создана и выключена. Включите её кнопкой в карточке.":"Изменения сохранены.",{inline_keyboard:[[{text:"Открыть запись",callback_data:`item:${table}:${write.data.id}`}],[{text:"К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]]});
         }
       }
       return new Response("ok");
