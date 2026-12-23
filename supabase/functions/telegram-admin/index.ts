@@ -124,6 +124,26 @@ const wizardFields: Record<WizardTable, {key:string;label:string;kind:string}[]>
   promo_codes: [{key:"code",label:"Промокод (3–24 символа: A–Z, 0–9, _ или -)",kind:"code"},{key:"discount_type",label:"Тип скидки: percent или fixed",kind:"choice"},{key:"discount_value",label:"Размер скидки",kind:"money"},{key:"max_uses",label:"Лимит использований (или «-» без лимита)",kind:"optional_number"}],
 };
 function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":table==="services"?"Услуги":table==="payment_methods"?"Способы оплаты":"Промокоды";}
+const siteTextFields = [
+  {key:"hero_eyebrow",label:"Надпись над главным заголовком"},
+  {key:"hero_title",label:"Главный заголовок"},
+  {key:"hero_copy",label:"Текст главного экрана"},
+  {key:"about_copy",label:"Текст раздела «О клубе»"},
+  {key:"address",label:"Адрес клуба"},
+  {key:"phone",label:"Телефон клуба"}
+] as const;
+function siteTextLabel(key:string){return siteTextFields.find(x=>x.key===key)?.label ?? key;}
+async function promptSiteText(chatId:number,userId:number,key:string){
+  if(!siteTextFields.some(x=>x.key===key)) return;
+  const {error}=await db.from("admin_wizard_sessions").upsert({
+    telegram_user_id:userId,chat_id:chatId,entity_table:"site_content",action:"edit",
+    entity_id:null,field_name:key,step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()
+  },{onConflict:"telegram_user_id"});
+  if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 012.");return;}
+  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте новый текст ответом на это сообщение. Для адреса и телефона отправьте «-», чтобы очистить поле.`,{force_reply:true,selective:true});
+  try {const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);} catch {await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
+}
+
 async function promptWizard(chatId:number,userId:number,table:WizardTable,action:"create"|"edit",fieldName:string|null,step:number,payload:Record<string,unknown>,entityId:string|null){
   const fields=action==="create"?wizardFields[table]:wizardFields[table].filter(f=>f.key===fieldName);
   const field=fields[step];
@@ -238,6 +258,18 @@ Deno.serve(async (req) => {
     const {data:session}=await db.from("admin_wizard_sessions").select("*")
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
     if(session && session.prompt_message_id===message.reply_to_message.message_id) {
+      if(session.entity_table==="site_content"){
+        const key=String(session.field_name??"");
+        const value=text==="-" && ["address","phone"].includes(key)?"":text;
+        if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone"].includes(key))||value.length>1000){
+          await send(chatId,"Текст пустой или слишком длинный. Допустимо до 1000 символов.",{force_reply:true});
+          return new Response("ok");
+        }
+        const {error}=await db.from("site_content").upsert({key,value:{text:value},updated_at:new Date().toISOString()},{onConflict:"key"});
+        await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
+        await send(chatId,error?"Не удалось сохранить текст сайта.":"Текст сайта сохранён.",{inline_keyboard:[[{text:"← К текстам сайта",callback_data:"menu:content"}],[{text:"В меню",callback_data:"menu:home"}]]});
+        return new Response("ok");
+      }
       const table=session.entity_table as WizardTable;
       const field=session.action==="create"?wizardFields[table][session.step]:wizardFields[table].find(x=>x.key===session.field_name);
       if(!field){await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Форма устарела. Откройте раздел заново.");return new Response("ok");}
@@ -293,12 +325,27 @@ Deno.serve(async (req) => {
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
         [{text:"Способы оплаты",callback_data:"menu:payments"}],
         [{text:"Промокоды",callback_data:"menu:promos"}],
+        [{text:"Тексты сайта",callback_data:"menu:content"}],
         [{text:"Расписание клуба",callback_data:"menu:hours"}]
       ]);
       await answerCallback(callback.id);
     } else if (data === "menu:availability") {
       await editMessage(chatId,messageId,"<b>Свободное время</b>\nВыберите зал:",[[{text:"← Меню",callback_data:"menu:home"}],[{text:"Обновить список залов",callback_data:"av:rooms"}]]);
       await answerCallback(callback.id);
+    } else if(data==="menu:content"){
+      const {data:rows,error}=await db.from("site_content").select("key,value");
+      if(error) await answerCallback(callback.id,"Не удалось загрузить тексты сайта.");
+      else {
+        const values=new Map((rows??[]).map((row:any)=>[row.key,row.value?.text??""]));
+        const keyboard=siteTextFields.map(field=>[{text:`${field.label}: ${String(values.get(field.key)||"не задано").slice(0,24)}`,callback_data:`content:edit:${field.key}`}]);
+        keyboard.push([{text:"← Меню",callback_data:"menu:home"}]);
+        await editMessage(chatId,messageId,"<b>Тексты сайта</b>\nВыберите элемент для изменения:",keyboard);
+        await answerCallback(callback.id);
+      }
+    } else if(data.startsWith("content:edit:")){
+      const key=data.slice("content:edit:".length);
+      if(!siteTextFields.some(field=>field.key===key)) await answerCallback(callback.id,"Неизвестный текст.");
+      else {await promptSiteText(chatId,fromId,key);await answerCallback(callback.id);}
     } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments" || data === "menu:promos") {
       const table:WizardTable=data==="menu:rooms"?"rooms":data==="menu:services"?"services":data==="menu:payments"?"payment_methods":"promo_codes";
       const field=table==="payment_methods"?"title":table==="promo_codes"?"code":"name";
@@ -518,6 +565,7 @@ Deno.serve(async (req) => {
       [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
       [{text:"Способы оплаты",callback_data:"menu:payments"}],
       [{text:"Промокоды",callback_data:"menu:promos"}],
+      [{text:"Тексты сайта",callback_data:"menu:content"}],
       [{text:"Расписание клуба",callback_data:"menu:hours"}]
     ]
   });
