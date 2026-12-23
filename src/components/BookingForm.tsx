@@ -55,6 +55,7 @@ export default function BookingForm() {
     }
     let alive = true;
     setAvailabilityLoading(true);
+    setError("");
     setAvailableSlots([]);
     setSelectedStartAt("");
     supabase.functions.invoke("availability", {
