@@ -40,18 +40,52 @@ Deno.serve(async (req) => {
     return new Response("Forbidden", { status: 403 });
   }
 
+  // Telegram webhook payloads should be small. Enforce the limit while reading,
+  // rather than trusting Content-Length, which may be absent.
+  const reader = req.body?.getReader();
+  if (!reader) return new Response("Bad request", { status: 400 });
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let raw = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 32768) {
+        await reader.cancel();
+        return new Response("Payload too large", { status: 413 });
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    raw = new TextDecoder().decode(bytes);
+  } catch {
+    return new Response("Bad request", { status: 400 });
+  }
+
   let update: any;
   try {
-    update = await req.json();
+    update = JSON.parse(raw);
   } catch {
     return new Response("Bad request", { status: 400 });
   }
 
   const message = update?.message;
+  // Admin commands can expose customer names and phone numbers. Only accept
+  // commands in a direct one-to-one chat, never in groups or channels.
+  if (message?.chat?.type !== "private") return new Response("ok");
   const fromId = message?.from?.id;
   const chatId = message?.chat?.id;
   const text = typeof message?.text === "string" ? message.text.trim() : "";
-  if (!fromId || !chatId || !text) return new Response("ok");
+  if (!Number.isSafeInteger(fromId) || !Number.isSafeInteger(chatId) || !text || message?.from?.is_bot) {
+    return new Response("ok");
+  }
 
   // The owner ID is provisioned from a server secret; no public self-registration.
   if (String(fromId) === ownerTelegramId) {
