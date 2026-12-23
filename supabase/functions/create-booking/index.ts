@@ -14,6 +14,34 @@ function json(status: number, body: unknown, headers: Record<string, string>) {
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+async function readJsonLimited(req: Request, maxBytes: number): Promise<{ value: any } | { error: "too_large" | "invalid" }> {
+  const reader = req.body?.getReader();
+  if (!reader) return { error: "invalid" };
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { error: "too_large" };
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { error: "invalid" };
+  }
+}
+
 function clientIdentity(req: Request) {
   // The final address in a forwarded chain is the address added by the nearest trusted proxy.
   const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean).at(-1);
@@ -56,13 +84,14 @@ Deno.serve(async (req) => {
   if (allowed === null) return json(503, { error: "Booking service is temporarily unavailable. Please retry." }, corsHeaders);
   if (!allowed) return json(429, { error: "Too many booking attempts. Please wait a few minutes." }, { ...corsHeaders, "Retry-After": "600" });
 
-  const contentLength = Number(req.headers.get("content-length") ?? 0);
-  if (contentLength > 16000) return json(413, { error: "Request is too large" }, corsHeaders);
-
-  let payload: Record<string, unknown>;
-  try {
-    payload = await req.json();
-  } catch {
+  const parsed = await readJsonLimited(req, 16000);
+  if ("error" in parsed) {
+    return parsed.error === "too_large"
+      ? json(413, { error: "Request is too large" }, corsHeaders)
+      : json(400, { error: "Invalid JSON body" }, corsHeaders);
+  }
+  const payload = parsed.value as Record<string, unknown>;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return json(400, { error: "Invalid JSON body" }, corsHeaders);
   }
 
