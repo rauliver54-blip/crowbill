@@ -153,6 +153,43 @@ Deno.serve(async (req) => {
   }
 
   const booking = Array.isArray(data) ? data[0] : data;
+  const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  const ownerId = Deno.env.get("OWNER_TELEGRAM_ID");
+  if (botToken && ownerId) {
+    try {
+      const [{data:room},{data:timezoneRow}] = await Promise.all([
+        supabase.from("rooms").select("name").eq("id",roomId).maybeSingle(),
+        supabase.from("club_settings").select("value").eq("key","timezone").maybeSingle(),
+      ]);
+      const timezone = String(timezoneRow?.value?.timezone ?? "Europe/Moscow");
+      const when = start.toLocaleString("ru-RU",{timeZone:timezone});
+      const message = [
+        "CROWN BILLIARDS · Новая бронь",
+        `Код: ${booking.booking_code}`,
+        `Зал: ${room?.name ?? roomId}`,
+        `Клиент: ${name.trim()}`,
+        `Телефон: ${phone.trim()}`,
+        `Начало: ${when}`,
+        `Длительность: ${duration} мин.`,
+        `Итого: ${booking.total_amount} ₽`,
+        `Предоплата 50%: ${booking.deposit_amount} ₽`,
+        booking.discount_total > 0 ? `Скидка: ${booking.discount_total} ₽` : "",
+        "Статус: ожидает предоплаты.",
+      ].filter(Boolean).join("\n");
+      const notification = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`,{
+        method:"POST",
+        headers:{"content-type":"application/json"},
+        body:JSON.stringify({
+          chat_id:ownerId,
+          text:message,
+          reply_markup:{inline_keyboard:[[{text:"Открыть панель управления",url:"https://t.me/Crowbiladmbot"}]]},
+        }),
+      });
+      if(!notification.ok) console.error("Booking notification failed",notification.status);
+    } catch (notifyError) {
+      console.error("Booking notification failed",notifyError);
+    }
+  }
   return json(201, {
     booking_id: booking.booking_id,
     booking_code: booking.booking_code,
