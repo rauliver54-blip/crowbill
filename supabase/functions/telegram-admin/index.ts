@@ -459,18 +459,75 @@ Deno.serve(async (req) => {
       const zone=tz?.value?.timezone;
       const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\n${escapeHtml(b.status)} · предоплата ${b.deposit_amount} ₽`);
       const keyboard:any[][]=[];
-      for(const b of (rows??[])) if(b.status==="awaiting_manual_review") keyboard.push([{text:`Подтвердить ${b.public_code}`,callback_data:`booking:approve:${b.public_code}`},{text:"Отклонить",callback_data:`booking:reject:${b.public_code}`}]);
+      for(const b of (rows??[])) {
+        keyboard.push([{text:`Открыть ${b.public_code}`,callback_data:`booking:view:${b.public_code}`}]);
+        if(b.status==="awaiting_manual_review") keyboard.push([{text:`Подтвердить ${b.public_code}`,callback_data:`booking:approve:${b.public_code}`},{text:"Отклонить",callback_data:`booking:reject:${b.public_code}`}]);
+      }
       keyboard.push([{text:"Обновить",callback_data:"menu:bookings"},{text:"← Меню",callback_data:"menu:home"}]);
       await editMessage(chatId,messageId,error||!zone?"Не удалось загрузить бронирования.":"<b>Ближайшие бронирования</b>\n\n"+(lines.join("\n\n")||"Активных броней нет."),keyboard);
       await answerCallback(callback.id);
     } else if (data.startsWith("booking:")) {
-      const match=data.match(/^booking:(approve|reject):([A-F0-9]{8,16})$/i);
-      if(!match) await answerCallback(callback.id,"Некорректное действие.");
-      else {
-        const approve=match[1]==="approve",code=match[2];
+      const viewMatch=data.match(/^booking:view:([A-F0-9]{8,16})$/i);
+      const completeMatch=data.match(/^booking:complete:([A-F0-9]{8,16})$/i);
+      if(viewMatch){
+        const code=viewMatch[1];
+        const {data:b,error}=await db.from("bookings")
+          .select("id,public_code,room_id,customer_name,customer_phone,starts_at,duration_minutes,status,room_price,services_total,total_amount,deposit_amount,remaining_amount,customer_note,admin_note")
+          .eq("public_code",code).maybeSingle();
+        if(error||!b) await answerCallback(callback.id,"Бронь не найдена.");
+        else {
+          const [{data:room},{data:serviceRows},{data:paymentRows},{data:tz}]=await Promise.all([
+            db.from("rooms").select("name").eq("id",b.room_id).maybeSingle(),
+            db.from("booking_services").select("service_name,quantity,line_total").eq("booking_id",b.id).limit(5),
+            db.from("payments").select("amount,status,created_at").eq("booking_id",b.id).order("created_at",{ascending:false}).limit(5),
+            db.from("club_settings").select("value").eq("key","timezone").maybeSingle()
+          ]);
+          const zone=String(tz?.value?.timezone??"Europe/Moscow");
+          const when=new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone});
+          const servicesText=(serviceRows??[]).map((x:any)=>`${escapeHtml(x.service_name)} × ${x.quantity} — ${x.line_total} ₽`).join("\\n")||"Нет";
+          const paymentsText=(paymentRows??[]).map((x:any)=>`${escapeHtml(x.status)} — ${x.amount} ₽`).join("\\n")||"Нет";
+          const details=[
+            `<b>Бронь ${escapeHtml(b.public_code)}</b>`,
+            `Зал: ${escapeHtml(room?.name??"не найден")}`,
+            `Клиент: ${escapeHtml(b.customer_name)}`,
+            `Телефон: ${escapeHtml(b.customer_phone)}`,
+            `Начало: ${escapeHtml(when)} · ${b.duration_minutes} мин.`,
+            `Статус: ${escapeHtml(b.status)}`,
+            `Зал: ${b.room_price} ₽ · услуги: ${b.services_total} ₽`,
+            `Итого: ${b.total_amount} ₽ · предоплата: ${b.deposit_amount} ₽ · остаток: ${b.remaining_amount} ₽`,
+            `Доп. услуги:\\n${servicesText}`,
+            `Платежи:\\n${paymentsText}`,
+            b.customer_note? `Комментарий клиента: ${escapeHtml(b.customer_note.slice(0,400))}` : "",
+            b.admin_note? `Комментарий администратора: ${escapeHtml(b.admin_note.slice(0,400))}` : ""
+          ].filter(Boolean).join("\\n");
+          const keyboard:any[][]=[];
+          if(b.status==="awaiting_manual_review") keyboard.push([{text:"Подтвердить оплату",callback_data:`booking:approve:${code}`},{text:"Отклонить оплату",callback_data:`booking:reject:${code}`}]);
+          if(b.status==="confirmed") keyboard.push([{text:"Отметить посещение завершённым",callback_data:`booking:complete:${code}`}]);
+          keyboard.push([{text:"← К бронированиям",callback_data:"menu:bookings"}]);
+          await editMessage(chatId,messageId,details.slice(0,3900),keyboard);
+          await answerCallback(callback.id);
+        }
+      } else if(completeMatch){
+        const code=completeMatch[1];
+        const {data,error}=await db.from("bookings").update({status:"completed"})
+          .eq("public_code",code).eq("status","confirmed").select("public_code").maybeSingle();
+        if(error||!data) await answerCallback(callback.id,"Не удалось завершить бронь. Проверьте её статус.");
+        else {
+          await answerCallback(callback.id,"Посещение отмечено завершённым.");
+          await editMessage(chatId,messageId,`Бронь <b>${escapeHtml(code)}</b> отмечена как завершённая.`,[
+            [{text:"К бронированиям",callback_data:"menu:bookings"}],
+            [{text:"В меню",callback_data:"menu:home"}]
+          ]);
+        }
+      } else {
+        const match=data.match(/^booking:(approve|reject):([A-F0-9]{8,16})$/i);
+        if(!match) await answerCallback(callback.id,"Некорректное действие.");
+        else {
+          const approve=match[1]==="approve",code=match[2];
         const {error}=await db.rpc("admin_review_booking_payment",{p_telegram_user_id:fromId,p_booking_code:code,p_approve:approve,p_comment:approve?"Подтверждено администратором в Telegram":"Отклонено администратором в Telegram"});
         if(error) await answerCallback(callback.id,"Не удалось обработать оплату. Обновите список.");
         else {await answerCallback(callback.id,approve?"Оплата подтверждена.":"Оплата отклонена.");await editMessage(chatId,messageId,approve?`Бронь <b>${escapeHtml(code)}</b> подтверждена.`:`Оплата брони <b>${escapeHtml(code)}</b> отклонена. Клиенту доступно повторное внесение предоплаты в течение 10 минут.`,[[{text:"К списку бронирований",callback_data:"menu:bookings"}],[{text:"В меню",callback_data:"menu:home"}]]);}
+        }
       }
     } else if (data === "av:rooms") {
       const { data: rooms, error } = await db.from("rooms")
