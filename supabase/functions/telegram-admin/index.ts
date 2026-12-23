@@ -15,6 +15,7 @@ async function telegram(method: string, body: Record<string, unknown>) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) console.error("Telegram API error", method, response.status);
   return response;
