@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
       });
       if (!notification.ok) console.error("Payment Telegram notification failed", notification.status);
     } catch (notifyError) {
-      console.error("Telegram notification failed", notifyError);
+      console.error("Telegram notification failed", notifyError instanceof Error ? notifyError.name : "unknown");
     }
   }
   return new Response(JSON.stringify({ booking_code: row?.booking_code, payment_status: "submitted" }), { status: 200, headers });
