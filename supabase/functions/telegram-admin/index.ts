@@ -78,8 +78,9 @@ Deno.serve(async (req) => {
       "<b>CROWN BILLIARDS — управление</b>\n\n" +
       "/bookings — ближайшие бронирования\n" +
       "/rooms — список залов\n" +
-      "/help — помощь\n\n" +
-      "Команды изменения данных будут включаться после настройки соответствующих сценариев."
+      "/confirm КОД — подтвердить поступление оплаты\n" +
+      "/reject КОД — отклонить оплату\n" +
+      "/help — помощь"
     );
   } else if (text === "/rooms") {
     const { data, error } = await db.from("rooms")
