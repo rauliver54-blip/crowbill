@@ -113,7 +113,7 @@ export default function App() {
 
       <section className="section about-section" id="about">
         <div className="about-symbol"><Crown size={54} strokeWidth={1} /></div>
-        <div><p className="eyebrow">CROWN BILLIARDS</p><h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2><p className="about-copy">{aboutCopy}</p></div>
+        <div><p className="eyebrow">CROWN BILLIARDS</p>{siteText.about_title ? <h2 className="custom-about-title">{siteText.about_title}</h2> : <h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2>}<p className="about-copy">{aboutCopy}</p></div>
         <div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
       </section>
 
