@@ -141,7 +141,7 @@ async function showEntityCard(chatId:number,messageId:number,table:WizardTable,i
     table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
     `Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`;
   const fields=wizardFields[table];
-  const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table}:${id}:${field.key}`}]);
+  const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table==="rooms"?"r":table==="services"?"s":"p"}:${id}:${field.key}`}]);
   keyboard.push([{text:item.is_active?"Выключить":"Включить",callback_data:`toggle:${table}:${id}`}]);
   keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
   await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
@@ -306,10 +306,10 @@ Deno.serve(async (req) => {
       if(!match) await answerCallback(callback.id,"Некорректная запись.");
       else {await showEntityCard(chatId,messageId,match[1] as WizardTable,match[2]);await answerCallback(callback.id);}
     } else if (data.startsWith("field:")) {
-      const match=data.match(/^field:(rooms|services|payment_methods):([0-9a-f-]{36}):([a-z_]+)$/i);
+      const match=data.match(/^field:(r|s|p):([0-9a-f-]{36}):([a-z_]+)$/i);
       if(!match) await answerCallback(callback.id,"Некорректное поле.");
       else {
-        const table=match[1] as WizardTable,field=wizardFields[match[1] as WizardTable].find(x=>x.key===match[3]);
+        const table=(match[1]==="r"?"rooms":match[1]==="s"?"services":"payment_methods") as WizardTable,field=wizardFields[table].find(x=>x.key===match[3]);
         if(!field) await answerCallback(callback.id,"Поле недоступно.");
         else {await promptWizard(chatId,fromId,table,"edit",field.key,0,{},match[2]);await answerCallback(callback.id);}
       }
