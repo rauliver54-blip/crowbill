@@ -30,6 +30,29 @@ async function send(chatId: number, text: string, replyMarkup?: Record<string, u
   });
 }
 
+function bookingStatusLabel(status: unknown) {
+  const labels: Record<string, string> = {
+    pending_payment: "Ожидает предоплату",
+    awaiting_manual_review: "Ожидает проверки оплаты",
+    confirmed: "Подтверждена",
+    completed: "Завершена",
+    expired: "Истекла",
+    cancelled: "Отменена",
+  };
+  const value = String(status ?? "");
+  return labels[value] ?? value;
+}
+function paymentStatusLabel(status: unknown) {
+  const labels: Record<string, string> = {
+    pending: "Ожидает отметки",
+    submitted: "На проверке",
+    approved: "Подтверждён",
+    rejected: "Отклонён",
+  };
+  const value = String(status ?? "");
+  return labels[value] ?? value;
+}
+
 async function sendWizardRetry(chatId:number,userId:number,text:string){
   const response=await send(chatId,text,{force_reply:true,selective:true});
   try {const result=await response.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);} catch {}
@@ -458,7 +481,7 @@ Deno.serve(async (req) => {
         db.from("club_settings").select("value").eq("key","timezone").maybeSingle()
       ]);
       const zone=tz?.value?.timezone;
-      const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\n${escapeHtml(b.status)} · предоплата ${b.deposit_amount} ₽`);
+      const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\n${escapeHtml(bookingStatusLabel(b.status))} · предоплата ${b.deposit_amount} ₽`);
       const keyboard:any[][]=[];
       for(const b of (rows??[])) {
         keyboard.push([{text:`Открыть ${b.public_code}`,callback_data:`booking:view:${b.public_code}`}]);
@@ -493,8 +516,8 @@ Deno.serve(async (req) => {
             `Клиент: ${escapeHtml(b.customer_name)}`,
             `Телефон: ${escapeHtml(b.customer_phone)}`,
             `Начало: ${escapeHtml(when)} · ${b.duration_minutes} мин.`,
-            `Статус: ${escapeHtml(b.status)}`,
-            `Зал: ${b.room_price} ₽ · услуги: ${b.services_total} ₽`,
+            `Статус: ${escapeHtml(bookingStatusLabel(b.status))}`,
+            `Стоимость зала: ${b.room_price} ₽ · услуги: ${b.services_total} ₽`,
             `Итого: ${b.total_amount} ₽ · предоплата: ${b.deposit_amount} ₽ · остаток: ${b.remaining_amount} ₽`,
             `Доп. услуги:\n${servicesText}`,
             `Платежи:\n${paymentsText}`,
