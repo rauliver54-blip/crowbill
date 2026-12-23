@@ -14,13 +14,12 @@ Deno.serve(async (req) => {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
   const ownerId = Deno.env.get("OWNER_TELEGRAM_ID");
-  const cronSecret = Deno.env.get("BOOKING_REMINDER_SECRET");
 
-  if (!supabaseUrl || !serviceRoleKey || !botToken || !ownerId || !cronSecret) {
+  if (!supabaseUrl || !serviceRoleKey || !botToken || !ownerId) {
     console.error("Booking reminder function is not configured");
     return json(500, { error: "Not configured" });
   }
-  if (req.headers.get("x-cron-secret") !== cronSecret) {
+  if (req.headers.get("apikey") !== serviceRoleKey) {
     return json(401, { error: "Unauthorized" });
   }
 
