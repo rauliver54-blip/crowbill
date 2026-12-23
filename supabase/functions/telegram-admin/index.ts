@@ -298,7 +298,6 @@ Deno.serve(async (req) => {
         await promptWizard(chatId,fromId,table,"create",null,session.step+1,payload,null);
       } else {
         if(table==="payment_methods" && session.action==="create" && !payload.payment_url && !payload.requisites && !payload.instructions){await send(chatId,"Добавьте хотя бы один вариант: инструкцию, ссылку или реквизиты. Форма закрыта; начните добавление заново.");return new Response("ok");}
-        if(table==="promo_codes" && session.action==="create" && payload.discount_type==="percent" && Number(payload.discount_value)>=100){await send(chatId,"Процент скидки должна быть меньше 100%. Форма закрыта; начните заново.");return new Response("ok");}
         const write= session.action==="create"
           ? await db.from(table).insert({...payload,is_active:false}).select("id").single()
           : await db.from(table).update(payload).eq("id",session.entity_id).select("id").maybeSingle();
