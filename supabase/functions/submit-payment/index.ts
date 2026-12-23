@@ -32,5 +32,21 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: status === 500 ? "Could not submit payment" : error.message }), { status, headers });
   }
   const row = Array.isArray(data) ? data[0] : data;
+  const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  const ownerId = Deno.env.get("OWNER_TELEGRAM_ID");
+  if (botToken && ownerId && row?.booking_code) {
+    try {
+      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chat_id: ownerId,
+          text: `CROWN BILLIARDS\\nПоступила заявка на проверку оплаты.\\nБронь: ${row.booking_code}\\nПроверьте поступление средств и подтвердите командой /confirm ${row.booking_code} либо отклоните /reject ${row.booking_code}.`,
+        }),
+      });
+    } catch (notifyError) {
+      console.error("Telegram notification failed", notifyError);
+    }
+  }
   return new Response(JSON.stringify({ booking_code: row?.booking_code, payment_status: "submitted" }), { status: 200, headers });
 });
