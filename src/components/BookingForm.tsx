@@ -11,7 +11,9 @@ export default function BookingForm() {
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [roomId, setRoomId] = useState("");
   const [date, setDate] = useState("");
-  const [time, setTime] = useState("12:00");
+  const [availableSlots, setAvailableSlots] = useState<{ starts_at: string; local_time: string }[]>([]);
+  const [selectedStartAt, setSelectedStartAt] = useState("");
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [duration, setDuration] = useState(60);
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
@@ -45,6 +47,34 @@ export default function BookingForm() {
     return () => { alive = false; };
   }, []);
 
+  useEffect(() => {
+    if (!supabase || !roomId || !date) {
+      setAvailableSlots([]);
+      setSelectedStartAt("");
+      return;
+    }
+    let alive = true;
+    setAvailabilityLoading(true);
+    setAvailableSlots([]);
+    setSelectedStartAt("");
+    supabase.functions.invoke("availability", {
+      body: { room_id: roomId, local_date: date, duration_minutes: duration },
+    }).then(({ data, error: invokeError }) => {
+      if (!alive) return;
+      if (invokeError || data?.error) {
+        setError(data?.error ?? "Не удалось загрузить свободное время.");
+        setAvailableSlots([]);
+        return;
+      }
+      const slots = Array.isArray(data?.slots) ? data.slots : [];
+      setAvailableSlots(slots);
+      setSelectedStartAt(slots[0]?.starts_at ?? "");
+    }).finally(() => {
+      if (alive) setAvailabilityLoading(false);
+    });
+    return () => { alive = false; };
+  }, [roomId, date, duration]);
+
   const selectedRoom = rooms.find((room) => room.id === roomId);
   const roomCost = useMemo(() => selectedRoom ? Number(selectedRoom.hourly_rate) * duration / 60 : 0, [selectedRoom, duration]);
   const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
@@ -59,13 +89,13 @@ export default function BookingForm() {
       setError("Подключение Supabase ещё не настроено.");
       return;
     }
-    if (!roomId || !date || !time || !customerName.trim() || !phone.trim()) {
+    if (!roomId || !date || !selectedStartAt || !customerName.trim() || !phone.trim()) {
       setError("Заполните обязательные поля.");
       return;
     }
-    const startsAt = new Date(date + "T" + time + ":00");
+    const startsAt = new Date(selectedStartAt);
     if (!Number.isFinite(startsAt.getTime()) || startsAt <= new Date()) {
-      setError("Выберите дату и время в будущем.");
+      setError("Выберите доступное время в будущем.");
       return;
     }
     setLoading(true);
@@ -118,7 +148,12 @@ export default function BookingForm() {
         {selectedRoom?.description && <p className="form-hint">{selectedRoom.description}</p>}
         <div className="form-row">
           <label>Дата<input type="date" min={minDate} value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-          <label>Время<input type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
+          <label>Свободное время
+            <select value={selectedStartAt} onChange={(e) => setSelectedStartAt(e.target.value)} required disabled={!date || availabilityLoading || availableSlots.length === 0}>
+              <option value="">{availabilityLoading ? "Загружаем время..." : !date ? "Сначала выберите дату" : availableSlots.length ? "Выберите время" : "Свободного времени нет"}</option>
+              {availableSlots.map((slot) => <option value={slot.starts_at} key={slot.starts_at}>{slot.local_time}</option>)}
+            </select>
+          </label>
         </div>
         <label>Продолжительность
           <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
@@ -138,7 +173,8 @@ export default function BookingForm() {
         <label>Комментарий <span className="optional">(необязательно)</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} /></label>
         <div className="estimate"><span>Предварительная стоимость</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong><span>Предоплата 50%: {(estimate * 0.5).toLocaleString("ru-RU")} ₽</span></div>
         {error && <p className="form-alert" role="alert">{error}</p>}
-        <button className="gold-button form-submit" disabled={loading || !supabase}>{loading ? "Отправка..." : "Создать бронь"} <span>↗</span></button>
+        {date && !availabilityLoading && availableSlots.length === 0 && <p className="form-hint">На выбранную дату нет доступного времени для этой продолжительности.</p>}
+        <button className="gold-button form-submit" disabled={loading || availabilityLoading || !selectedStartAt || !supabase}>{loading ? "Отправка..." : "Создать бронь"} <span>↗</span></button>
         <p className="form-hint">Сумма на экране предварительная. Итоговую стоимость и предоплату рассчитывает сервер по действующим тарифам. Время будет удерживаться 10 минут после создания брони.</p>
       </form>
       {booking && <section className="booking-success" aria-live="polite">
