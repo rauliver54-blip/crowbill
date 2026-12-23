@@ -82,8 +82,9 @@
    ```bash
    supabase functions deploy booking-reminders
    ```
-   В Supabase SQL Editor один раз сохранить URL функции и тот же `BOOKING_REMINDER_SECRET` в Vault:
+   В Supabase SQL Editor включить `pg_net`, затем один раз сохранить URL функции и тот же `BOOKING_REMINDER_SECRET` в Vault:
    ```sql
+   create extension if not exists pg_net with schema extensions;
    select vault.create_secret('https://YOUR_PROJECT_REF.supabase.co/functions/v1/booking-reminders', 'crown_booking_reminder_url');
    select vault.create_secret('YOUR_BOOKING_REMINDER_SECRET', 'crown_booking_reminder_secret');
    ```
