@@ -1,4 +1,5 @@
-import { ArrowUpRight, Clock3, Crown, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Crown, MapPin, ShieldCheck } from "lucide-react";
+import BookingForm from "./components/BookingForm";
 
 const rooms = [
   { number: "01", name: "Основной зал", description: "Пространство для игры и встреч", tag: "CLASSIC" },
@@ -53,8 +54,8 @@ export default function App() {
       </section>
 
       <section className="booking-strip" id="booking">
-        <div><p className="eyebrow">ВАШЕ ВРЕМЯ ЗА ИГРОЙ</p><h2>ЗАБРОНИРУЙТЕ <em>ЗАЛ</em></h2><p>Онлайн-бронирование с выбором даты, времени и дополнительных услуг появится на следующем этапе.</p></div>
-        <div className="booking-side"><Clock3 size={25} /><span>БРОНИРОВАНИЕ<br />СКОРО ОТКРОЕТСЯ</span></div>
+        <div className="booking-intro"><p className="eyebrow">ВАШЕ ВРЕМЯ ЗА ИГРОЙ</p><h2>ЗАБРОНИРУЙТЕ <em>ЗАЛ</em></h2><p>Выберите зал, дату, время и дополнительные услуги. Зал бронируется целиком.</p></div>
+        <BookingForm />
       </section>
 
       <section className="section about-section" id="about">
