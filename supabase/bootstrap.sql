@@ -1,8 +1,8 @@
 -- CROWN BILLIARDS — combined Supabase SQL setup
 -- Generated from supabase/migrations in their numbered order.
 -- Run once in the Supabase SQL Editor for project ynqafutezysrjuhyitpd.
--- Review the optional pg_cron section (migration 007) separately if the
--- extension is not available/enabled in this Supabase project.
+-- pg_cron scheduling is intentionally separated into supabase/cron.sql.
+-- Run that optional file only after this bootstrap succeeds.
 -- Do not run this file a second time: the initial schema creates enum types
 -- and tables without IF NOT EXISTS guards.
 
@@ -715,34 +715,6 @@ $$;
 
 revoke all on function public.consume_api_rate_limit(text, text, integer, integer) from public, anon, authenticated;
 grant execute on function public.consume_api_rate_limit(text, text, integer, integer) to service_role;
-
--- Supabase supports pg_cron. Run expiry once per minute; clean rate-limit rows daily.
-create extension if not exists pg_cron with schema pg_catalog;
-
-do $$
-declare
-  v_job record;
-begin
-  for v_job in
-    select jobid from cron.job
-     where jobname in ('crown-expire-booking-holds', 'crown-clean-rate-limits')
-  loop
-    perform cron.unschedule(v_job.jobid);
-  end loop;
-end;
-$$;
-
-select cron.schedule(
-  'crown-expire-booking-holds',
-  '* * * * *',
-  'select public.expire_unpaid_booking_holds();'
-);
-
-select cron.schedule(
-  'crown-clean-rate-limits',
-  '17 3 * * *',
-  'delete from public.api_rate_limits where updated_at < now() - interval ''2 days'';'
-);
 
 comment on table public.api_rate_limits is
   'Hashed, short-lived request counters. Raw client IP addresses are not stored.';
