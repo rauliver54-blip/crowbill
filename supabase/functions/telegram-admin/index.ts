@@ -227,7 +227,7 @@ Deno.serve(async (req) => {
     return new Response("ok");
   }
 
-  if (!callback && text) {
+  if (!callback && text && message?.reply_to_message?.from?.is_bot === true) {
     const {data:session}=await db.from("admin_wizard_sessions").select("*")
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
     if(session) {
