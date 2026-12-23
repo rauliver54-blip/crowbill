@@ -282,7 +282,7 @@ Deno.serve(async (req) => {
       let parsed:unknown=value;
       if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
       if(field.kind==="code") { if(!/^[A-Z0-9_-]{3,24}$/.test(value.toUpperCase())){await sendWizardRetry(chatId,fromId,"Код: 3–24 символа A–Z, 0–9, _ или -.");return new Response("ok");} parsed=value.toUpperCase(); }
-      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v) || (v==="percent" && Number(session.payload?.discount_value)>100)){await sendWizardRetry(chatId,fromId,"Введите percent или fixed; процентная скидка не может превышать 100.");return new Response("ok");} parsed=v; }
+      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v) || (v==="percent" && Number(session.payload?.discount_value)>=100)){await sendWizardRetry(chatId,fromId,"Введите percent или fixed; процентная скидка должна быть меньше 100.");return new Response("ok");} parsed=v; }
       else if(field.kind==="optional_number" && value==="-") parsed=null;
       else if(field.kind==="number"||field.kind==="money"||field.kind==="optional_number"){
         const n=Number(value.replace(",","."));
@@ -290,7 +290,7 @@ Deno.serve(async (req) => {
           await sendWizardRetry(chatId,fromId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.");return new Response("ok");
         }
         parsed=n;
-        if(field.key==="discount_value" && (n<=0 || (session.payload?.discount_type==="percent" && n>100))){await sendWizardRetry(chatId,fromId,"Для процента укажите значение от 1 до 100; для фиксированной скидки — больше 0.");return new Response("ok");}
+        if(field.key==="discount_value" && (n<=0 || (session.payload?.discount_type==="percent" && n>=100))){await sendWizardRetry(chatId,fromId,"Для процента укажите значение от 1 до 99,99; для фиксированной скидки — больше 0.");return new Response("ok");}
       } else if(field.kind==="url"){
         if(value!=="-"){try{const u=new URL(value);if(!["https:","http:"].includes(u.protocol))throw new Error();parsed=u.toString();}catch{await sendWizardRetry(chatId,fromId,"Введите корректную ссылку http(s) или «-».");return new Response("ok");}}
         else parsed=null;
@@ -304,7 +304,7 @@ Deno.serve(async (req) => {
         await promptWizard(chatId,fromId,table,"create",null,session.step+1,payload,null);
       } else {
         if(table==="payment_methods" && session.action==="create" && !payload.payment_url && !payload.requisites && !payload.instructions){await send(chatId,"Добавьте хотя бы один вариант: инструкцию, ссылку или реквизиты. Форма закрыта; начните добавление заново.");return new Response("ok");}
-        if(table==="promo_codes" && session.action==="create" && payload.discount_type==="percent" && Number(payload.discount_value)>100){await send(chatId,"Процент скидки не может превышать 100%. Форма закрыта; начните заново.");return new Response("ok");}
+        if(table==="promo_codes" && session.action==="create" && payload.discount_type==="percent" && Number(payload.discount_value)>=100){await send(chatId,"Процент скидки должна быть меньше 100%. Форма закрыта; начните заново.");return new Response("ok");}
         const write= session.action==="create"
           ? await db.from(table).insert({...payload,is_active:false}).select("id").single()
           : await db.from(table).update(payload).eq("id",session.entity_id).select("id").maybeSingle();
