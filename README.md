@@ -93,16 +93,17 @@
    select cron.schedule(
      'crown-booking-reminders',
      '*/15 * * * *',
-     $
+     $$
      select net.http_post(
        url := (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_url'),
        headers := jsonb_build_object(
          'Content-Type', 'application/json',
          'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_service_role_key')
        ),
-       body := '{}'::jsonb
+       body := '{}'::jsonb,
+       timeout_milliseconds := 60000
      );
-     $
+     $$
    );
    ```
    Service role key хранить только в Vault; не помещать его в GitHub, frontend или сообщения.
