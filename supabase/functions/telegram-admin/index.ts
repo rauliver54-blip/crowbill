@@ -132,9 +132,8 @@ function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":t
 const siteTextFields = [
   {key:"hero_eyebrow",label:"Надпись над главным заголовком"},
   {key:"hero_title",label:"Главный заголовок"},
-  {key:"about_title",label:"Заголовок раздела «О клубе»"},
-  {key:"hero_title",label:"Главный заголовок"},
   {key:"hero_copy",label:"Текст главного экрана"},
+  {key:"about_title",label:"Заголовок раздела «О клубе»"},
   {key:"about_copy",label:"Текст раздела «О клубе»"},
   {key:"address",label:"Адрес клуба"},
   {key:"phone",label:"Телефон клуба"}
