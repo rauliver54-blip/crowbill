@@ -47,7 +47,7 @@ function paymentStatusLabel(status: unknown) {
   const labels: Record<string, string> = {
     pending: "Ожидает отметки",
     submitted: "На проверке",
-    approved: "Подтверждён",
+    verified: "Проверен",
     rejected: "Отклонён",
   };
   const value = String(status ?? "");
