@@ -8,7 +8,8 @@ const headersFor = (origin: string | null) => ({
   "Content-Type": "application/json",
 });
 function clientIdentity(req: Request) {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  // The final address in a forwarded chain is the address added by the nearest trusted proxy.
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean).at(-1);
   return req.headers.get("cf-connecting-ip")?.trim()
     || req.headers.get("x-real-ip")?.trim()
     || forwarded
