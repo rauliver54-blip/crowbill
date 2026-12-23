@@ -179,7 +179,7 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
     telegram_user_id:userId,chat_id:chatId,entity_table:table,action,entity_id:entityId,
     field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
-  if(error){await send(chatId,"Не удалось открыть форму. Примените миграции 010 и 011.");return;}
+  if(error){await send(chatId,"Не удалось открыть форму. Примените миграцию 010.");return;}
   const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\nОтправьте значение одним сообщением. Для необязательного поля отправьте «-».`,{force_reply:true,selective:true});
   try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
