@@ -1,13 +1,51 @@
-import { ArrowUpRight, Crown, MapPin, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Crown, MapPin, ShieldCheck, Phone } from "lucide-react";
 import BookingForm from "./components/BookingForm";
+import { supabase } from "./lib/supabase";
 
-const rooms = [
-  { number: "01", name: "Основной зал", description: "Пространство для игры и встреч", tag: "CLASSIC" },
-  { number: "02", name: "Приватный зал", description: "Уединённая атмосфера для компании", tag: "PRIVATE" },
-  { number: "03", name: "VIP-зал", description: "Повышенный комфорт и сервис", tag: "VIP" }
-];
+type RoomCard = {
+  id: string;
+  name: string;
+  description: string;
+  capacity: number;
+  hourly_rate: number;
+  image_url: string | null;
+};
+
+type SiteText = Record<string, string>;
 
 export default function App() {
+  const [rooms, setRooms] = useState<RoomCard[]>([]);
+  const [siteText, setSiteText] = useState<SiteText>({});
+
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    Promise.all([
+      supabase.from("rooms")
+        .select("id,name,description,capacity,hourly_rate,image_url")
+        .eq("is_active", true)
+        .order("sort_order"),
+      supabase.from("site_content").select("key,value"),
+    ]).then(([roomResult, textResult]) => {
+      if (!alive) return;
+      if (!roomResult.error) setRooms(roomResult.data ?? []);
+      if (!textResult.error) {
+        const values: SiteText = {};
+        for (const row of textResult.data ?? []) {
+          if (typeof row.value?.text === "string") values[row.key] = row.value.text;
+        }
+        setSiteText(values);
+      }
+    });
+    return () => { alive = false; };
+  }, []);
+
+  const heroEyebrow = siteText.hero_eyebrow || "PREMIUM BILLIARD CLUB";
+  const heroCopy = siteText.hero_copy || "Пространство, где встречаются мастерство, атмосфера и безупречный сервис.";
+  const aboutCopy = siteText.about_copy || "Премиальная атмосфера, продуманные детали и пространство для тех, кто ценит качество отдыха.";
+  const address = siteText.address || "Адрес клуба будет добавлен";
+
   return (
     <main>
       <header className="header">
@@ -26,9 +64,11 @@ export default function App() {
       <section className="hero">
         <div className="hero-shade" />
         <div className="hero-content">
-          <p className="eyebrow"><span /> PREMIUM BILLIARD CLUB</p>
-          <h1>ИСКУССТВО<br /><em>ТОЧНОГО</em> УДАРА</h1>
-          <p className="hero-copy">Пространство, где встречаются мастерство, атмосфера и безупречный сервис.</p>
+          <p className="eyebrow"><span /> {heroEyebrow}</p>
+          {siteText.hero_title
+            ? <h1 className="custom-hero-title">{siteText.hero_title}</h1>
+            : <h1>ИСКУССТВО<br /><em>ТОЧНОГО</em> УДАРА</h1>}
+          <p className="hero-copy">{heroCopy}</p>
           <a className="gold-button" href="#booking">Выбрать зал <ArrowUpRight size={17} /></a>
         </div>
         <div className="hero-foot"><span>01 / 06</span><span>ИГРА НАЧИНАЕТСЯ ЗДЕСЬ</span><span>SCROLL TO EXPLORE ↓</span></div>
@@ -39,18 +79,30 @@ export default function App() {
           <div><p className="eyebrow">ПРОСТРАНСТВО CROWN</p><h2>НАШИ <em>ЗАЛЫ</em></h2></div>
           <p>Каждый зал — отдельное пространство<br />с собственным характером.</p>
         </div>
-        <div className="room-grid">
-          {rooms.map((room) => (
-            <article className="room-card" key={room.number}>
-              <div className={`room-image room-image-${room.number}`}>
-                <span className="room-tag">{room.tag}</span>
-                <span className="room-number">{room.number}</span>
-              </div>
-              <div className="room-info"><div><h3>{room.name}</h3><p>{room.description}</p></div><ArrowUpRight size={19} /></div>
-            </article>
-          ))}
-        </div>
-        <p className="note">Информация о залах, фотографии и стоимость будут настраиваться через Telegram-бота управления.</p>
+        {rooms.length > 0 ? (
+          <div className="room-grid">
+            {rooms.map((room, index) => (
+              <article className="room-card" key={room.id}>
+                <div
+                  className="room-image"
+                  style={room.image_url ? { backgroundImage: `linear-gradient(0deg,#080c0966,#080c0922), url("${room.image_url}")` } : undefined}
+                >
+                  <span className="room-tag">CROWN · {String(index + 1).padStart(2, "0")}</span>
+                  <span className="room-number">{String(index + 1).padStart(2, "0")}</span>
+                </div>
+                <div className="room-info">
+                  <div>
+                    <h3>{room.name}</h3>
+                    <p>{room.description || `До ${room.capacity} гостей · ${Number(room.hourly_rate).toLocaleString("ru-RU")} ₽/час`}</p>
+                  </div>
+                  <ArrowUpRight size={19} />
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="note">Залы появятся здесь после добавления и включения в панели управления.</p>
+        )}
       </section>
 
       <section className="booking-strip" id="booking">
@@ -60,11 +112,16 @@ export default function App() {
 
       <section className="section about-section" id="about">
         <div className="about-symbol"><Crown size={54} strokeWidth={1} /></div>
-        <div><p className="eyebrow">CROWN BILLIARDS</p><h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2><p className="about-copy">Премиальная атмосфера, продуманные детали и пространство для тех, кто ценит качество отдыха.</p></div>
+        <div><p className="eyebrow">CROWN BILLIARDS</p><h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2><p className="about-copy">{aboutCopy}</p></div>
         <div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
       </section>
 
-      <footer id="contacts"><a className="brand" href="#"><span className="brand-mark"><Crown size={17} /></span><span>CROWN <i>BILLIARDS</i></span></a><span><MapPin size={14} /> Адрес клуба будет добавлен</span><small>© CROWN BILLIARDS</small></footer>
+      <footer id="contacts">
+        <a className="brand" href="#"><span className="brand-mark"><Crown size={17} /></span><span>CROWN <i>BILLIARDS</i></span></a>
+        <span><MapPin size={14} /> {address}</span>
+        {siteText.phone && <span><Phone size={14} /> {siteText.phone}</span>}
+        <small>© CROWN BILLIARDS</small>
+      </footer>
     </main>
   );
 }
