@@ -123,7 +123,7 @@ async function showAvailabilityGrid(chatId: number, messageId: number, roomId: s
 
 type WizardTable = "rooms" | "services" | "payment_methods" | "promo_codes";
 const wizardFields: Record<WizardTable, {key:string;label:string;kind:string}[]> = {
-  rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"}],
+  rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"},{key:"image_url",label:"Ссылка на фотографию (или «-»)",kind:"url"}],
   services: [{key:"name",label:"Название услуги",kind:"text"},{key:"price",label:"Цена (₽)",kind:"money"},{key:"unit",label:"Единица (например: шт., час)",kind:"text"},{key:"description",label:"Описание",kind:"text"}],
   payment_methods: [{key:"title",label:"Название способа оплаты",kind:"text"},{key:"instructions",label:"Инструкция для клиента",kind:"text"},{key:"payment_url",label:"Ссылка на оплату (или «-»)",kind:"url"},{key:"requisites",label:"Реквизиты (или «-»)",kind:"text"}],
   promo_codes: [{key:"code",label:"Промокод (3–24 символа: A–Z, 0–9, _ или -)",kind:"code"},{key:"discount_type",label:"Тип скидки: percent или fixed",kind:"choice"},{key:"discount_value",label:"Размер скидки",kind:"money"},{key:"max_uses",label:"Лимит использований (или «-» без лимита)",kind:"optional_number"}],
@@ -168,7 +168,7 @@ async function showEntityCard(chatId:number,messageId:number,table:WizardTable,i
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
   if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]]);return;}
   const label=table==="payment_methods"?item.title:table==="promo_codes"?item.code:item.name;
-  const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}`:
+  const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}\\nФото: ${escapeHtml(item.image_url??"—")}`:
     table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
     table==="payment_methods"?`Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`:
     `Скидка: ${item.discount_type==="percent"?item.discount_value+"%":item.discount_value+" ₽"}\nИспользований: ${item.uses_count??0}${item.max_uses==null?"":" / "+item.max_uses}`;
