@@ -7,6 +7,25 @@ const headersFor = (origin: string | null) => ({
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
 });
+function clientIdentity(req: Request) {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return req.headers.get("cf-connecting-ip")?.trim()
+    || req.headers.get("x-real-ip")?.trim()
+    || forwarded
+    || "unknown";
+}
+async function checkRateLimit(db: any, req: Request) {
+  const { data, error } = await db.rpc("consume_api_rate_limit", {
+    p_bucket: "submit-payment", p_identity: clientIdentity(req),
+    p_limit: 5, p_window_seconds: 600,
+  });
+  if (error) {
+    console.error("Payment rate limit check failed", error.code);
+    return null;
+  }
+  return data === true;
+}
+
 Deno.serve(async (req) => {
   const headers = headersFor(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers });
@@ -14,6 +33,13 @@ Deno.serve(async (req) => {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return new Response(JSON.stringify({ error: "Not configured" }), { status: 500, headers });
+  const db = createClient(url, key, { auth: { persistSession: false } });
+  const allowed = await checkRateLimit(db, req);
+  if (allowed === null) return new Response(JSON.stringify({ error: "Payment service is temporarily unavailable" }), { status: 503, headers });
+  if (!allowed) return new Response(JSON.stringify({ error: "Too many payment submissions. Please wait a few minutes." }), { status: 429, headers: { ...headers, "Retry-After": "600" } });
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (contentLength > 4000) return new Response(JSON.stringify({ error: "Request is too large" }), { status: 413, headers });
+
   let body: any;
   try { body = await req.json(); } catch { return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400, headers }); }
   if (typeof body.booking_code !== "string" || typeof body.payment_method_id !== "string" ||
@@ -21,7 +47,6 @@ Deno.serve(async (req) => {
       !/^[0-9a-f-]{36}$/i.test(body.payment_method_id)) {
     return new Response(JSON.stringify({ error: "Invalid booking code or payment method" }), { status: 400, headers });
   }
-  const db = createClient(url, key, { auth: { persistSession: false } });
   const { data, error } = await db.rpc("submit_booking_payment", {
     p_booking_code: body.booking_code.trim(),
     p_payment_method_id: body.payment_method_id,
