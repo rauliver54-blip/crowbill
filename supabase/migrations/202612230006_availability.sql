@@ -74,9 +74,6 @@ begin
      or p_duration_minutes > 720 or p_duration_minutes % 30 <> 0 then
     raise exception 'Invalid booking duration' using errcode = '22023';
   end if;
-  if p_local_date is null or p_local_date < (now() at time zone 'UTC')::date - 1 then
-    raise exception 'Invalid booking date' using errcode = '22023';
-  end if;
   if not exists (select 1 from public.rooms where id = p_room_id and is_active = true) then
     raise exception 'Room is unavailable' using errcode = 'P0002';
   end if;
@@ -85,6 +82,9 @@ begin
     from public.club_settings where key = 'timezone';
   if coalesce(v_timezone, '') = '' then
     raise exception 'Club timezone is not configured' using errcode = '22023';
+  end if;
+  if p_local_date is null or p_local_date < (now() at time zone v_timezone)::date then
+    raise exception 'Booking date must be today or later in the club timezone' using errcode = '22023';
   end if;
 
   v_weekday := extract(isodow from p_local_date)::smallint;
