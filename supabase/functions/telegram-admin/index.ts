@@ -30,6 +30,11 @@ async function send(chatId: number, text: string, replyMarkup?: Record<string, u
   });
 }
 
+async function sendWizardRetry(chatId:number,userId:number,text:string){
+  const response=await send(chatId,text,{force_reply:true,selective:true});
+  try {const result=await response.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);} catch {}
+}
+
 async function answerCallback(callbackId: string, text?: string) {
   return telegram("answerCallbackQuery", {
     callback_query_id: callbackId,
@@ -262,7 +267,7 @@ Deno.serve(async (req) => {
         const key=String(session.field_name??"");
         const value=text==="-" && ["address","phone"].includes(key)?"":text;
         if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone"].includes(key))||value.length>1000){
-          await send(chatId,"Текст пустой или слишком длинный. Допустимо до 1000 символов.",{force_reply:true});
+          await sendWizardRetry(chatId,fromId,"Текст пустой или слишком длинный. Допустимо до 1000 символов.");
           return new Response("ok");
         }
         const {error}=await db.from("site_content").upsert({key,value:{text:value},updated_at:new Date().toISOString()},{onConflict:"key"});
@@ -275,23 +280,23 @@ Deno.serve(async (req) => {
       if(!field){await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Форма устарела. Откройте раздел заново.");return new Response("ok");}
       const value=text.trim();
       let parsed:unknown=value;
-      if(value.length>1200){await send(chatId,"Слишком длинное значение. Повторите ввод.",{force_reply:true});return new Response("ok");}
-      if(field.kind==="code") { if(!/^[A-Z0-9_-]{3,24}$/.test(value.toUpperCase())){await send(chatId,"Код: 3–24 символа A–Z, 0–9, _ или -.",{force_reply:true});return new Response("ok");} parsed=value.toUpperCase(); }
-      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v) || (v==="percent" && Number(session.payload?.discount_value)>100)){await send(chatId,"Введите percent или fixed; процентная скидка не может превышать 100.",{force_reply:true});return new Response("ok");} parsed=v; }
+      if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
+      if(field.kind==="code") { if(!/^[A-Z0-9_-]{3,24}$/.test(value.toUpperCase())){await sendWizardRetry(chatId,fromId,"Код: 3–24 символа A–Z, 0–9, _ или -.");return new Response("ok");} parsed=value.toUpperCase(); }
+      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v) || (v==="percent" && Number(session.payload?.discount_value)>100)){await sendWizardRetry(chatId,fromId,"Введите percent или fixed; процентная скидка не может превышать 100.");return new Response("ok");} parsed=v; }
       else if(field.kind==="optional_number" && value==="-") parsed=null;
       else if(field.kind==="number"||field.kind==="money"||field.kind==="optional_number"){
         const n=Number(value.replace(",","."));
         if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)||(field.kind==="optional_number"&&(!Number.isInteger(n)||n<1||n>1000000))){
-          await send(chatId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.",{force_reply:true});return new Response("ok");
+          await sendWizardRetry(chatId,fromId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.");return new Response("ok");
         }
         parsed=n;
-        if(field.key==="discount_value" && (n<=0 || (session.payload?.discount_type==="percent" && n>100))){await send(chatId,"Для процента укажите значение от 1 до 100; для фиксированной скидки — больше 0.",{force_reply:true});return new Response("ok");}
+        if(field.key==="discount_value" && (n<=0 || (session.payload?.discount_type==="percent" && n>100))){await sendWizardRetry(chatId,fromId,"Для процента укажите значение от 1 до 100; для фиксированной скидки — больше 0.");return new Response("ok");}
       } else if(field.kind==="url"){
-        if(value!=="-"){try{const u=new URL(value);if(!["https:","http:"].includes(u.protocol))throw new Error();parsed=u.toString();}catch{await send(chatId,"Введите корректную ссылку http(s) или «-».",{force_reply:true});return new Response("ok");}}
+        if(value!=="-"){try{const u=new URL(value);if(!["https:","http:"].includes(u.protocol))throw new Error();parsed=u.toString();}catch{await sendWizardRetry(chatId,fromId,"Введите корректную ссылку http(s) или «-».");return new Response("ok");}}
         else parsed=null;
       } else {
         if(value==="-"&&["description","instructions","requisites"].includes(field.key)) parsed="";
-        else if(!value){await send(chatId,"Значение не должно быть пустым. Повторите ввод.",{force_reply:true});return new Response("ok");}
+        else if(!value){await sendWizardRetry(chatId,fromId,"Значение не должно быть пустым. Повторите ввод.");return new Response("ok");}
         else parsed=value.slice(0,field.key==="unit"?30:field.key==="description"||field.key==="instructions"||field.key==="requisites"?1000:100);
       }
       const payload={...(session.payload??{}),[field.key]:parsed};
