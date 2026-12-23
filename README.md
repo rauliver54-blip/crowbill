@@ -37,6 +37,7 @@
 - Уведомления администратору о новой брони и заявке на проверку оплаты содержат код заявки и ссылку на панель управления.
 - `supabase/functions/availability/index.ts` — Edge Function получения свободных интервалов по залу, дате и длительности.
 - `supabase/functions/submit-payment/index.ts` — отправка выбранного способа оплаты администратору; не подтверждает платёж.
+- `supabase/functions/booking-reminders/index.ts` — уведомление администратора за час до подтверждённого посещения; повторные уведомления блокируются отметкой в бронировании.
 - Публичные Edge Functions читают JSON-поток с жёстким ограничением размера тела запроса (не полагаются только на заголовок `Content-Length`).
 - `supabase/functions/telegram-admin/index.ts` — защищённый webhook Telegram с кнопочным меню для бронирований, залов, услуг, способов оплаты, текстов сайта, расписания и доступности по каждому залу. В карточке брони доступны контакты клиента, состав заказа, платежи, подтверждение/отклонение оплаты и отметка завершённого посещения.
 - Кнопка «Свободное время» открывает выбор зала, затем даты «Сегодня / Завтра / Послезавтра» и сетку из 24 часовых кнопок. Зелёный час можно закрыть, красный час, закрытый вручную, — снова открыть в пределах расписания. Занятые, прошедшие и находящиеся вне графика часы не переключаются.
@@ -63,7 +64,7 @@
    ```
 3. Задать секреты Edge Functions:
    ```bash
-   supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... OWNER_TELEGRAM_ID=...
+   supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... OWNER_TELEGRAM_ID=... BOOKING_REMINDER_SECRET=...
    ```
    Секреты вводятся в терминале владельца или в защищённом интерфейсе Supabase. Не отправлять токен бота и service-role key в чат, GitHub или frontend.
 4. Развернуть функции:
@@ -76,6 +77,34 @@
 5. Для Telegram webhook использовать URL:
    `https://YOUR_PROJECT_REF.supabase.co/functions/v1/telegram-admin`
    Установить webhook через Telegram Bot API с параметром `secret_token`, равным значению `TELEGRAM_WEBHOOK_SECRET`. Этот секрет должен быть случайной строкой допустимого Telegram формата.
+
+6. Развернуть напоминания и настроить запуск каждые 15 минут:
+   ```bash
+   supabase functions deploy booking-reminders
+   ```
+   В Supabase SQL Editor один раз сохранить URL функции и тот же `BOOKING_REMINDER_SECRET` в Vault:
+   ```sql
+   select vault.create_secret('https://YOUR_PROJECT_REF.supabase.co/functions/v1/booking-reminders', 'crown_booking_reminder_url');
+   select vault.create_secret('YOUR_BOOKING_REMINDER_SECRET', 'crown_booking_reminder_secret');
+   ```
+   Затем создать задание Cron:
+   ```sql
+   select cron.schedule(
+     'crown-booking-reminders',
+     '*/15 * * * *',
+     $
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_url'),
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'crown_booking_reminder_secret')
+       ),
+       body := '{}'::jsonb
+     );
+     $
+   );
+   ```
+   Значения в Vault не помещать в GitHub и frontend.
 
 Переменные frontend:
 - `VITE_SUPABASE_URL`
@@ -98,11 +127,11 @@ npm run dev
 Это промежуточная реализация, не готовый к приёму реальных клиентов сайт. Перед запуском необходимо:
 - развернуть Supabase и применить миграции;
 - добавить реальные залы, тарифы, услуги, часы работы и контент;
-- применить миграции 009 и 010, развернуть обновлённую `telegram-admin` и проверить кнопочное управление;
+- применить миграции 009–011, развернуть обновлённую `telegram-admin` и проверить кнопочное управление;
 - настроить и проверить кнопочное управление доступностью после применения миграции 009 и развёртывания `telegram-admin`;
 - добавить реальные залы, тарифы, услуги, способы оплаты через кнопочный интерфейс Telegram;
 - проверить редактирование текстов сайта через Telegram после применения миграции 010;
-- проверить, что миграция 007 успешно включила pg_cron и создала задания `crown-expire-booking-holds` и `crown-clean-rate-limits` в Supabase Cron;
+- проверить, что миграции 007 и 011 создали необходимые функции и что задания `crown-expire-booking-holds`, `crown-clean-rate-limits` и `crown-booking-reminders` работают в Supabase Cron;
 - настроить дополнительную антибот-защиту (например, Turnstile) перед публичным запуском и протестировать нагрузку/гонки;
 - проверить frontend и Telegram-бота на реальном тестовом Supabase-проекте;
 - подключить домен и проверить HTTPS.
