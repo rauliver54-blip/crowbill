@@ -83,6 +83,7 @@ Deno.serve(async (req) => {
       "/room_toggle ID — включить/выключить зал\n" +
       "/services — список услуг\n" +
       "/service_toggle UUID — включить/выключить услугу\n" +
+      "/service_price UUID | цена — изменить цену услуги\n" +
       "/payments — способы оплаты\n" +
       "/payment_toggle UUID — включить/выключить способ оплаты\n" +
       "/service_add Название | цена | единица\n" +
@@ -158,6 +159,16 @@ Deno.serve(async (req) => {
       }).select("id, name").single();
       await send(chatId, error ? "Не удалось создать услугу: " + escapeHtml(error.message) :
         `Услуга <b>${escapeHtml(data.name)}</b> создана и выключена. ID: <code>${data.id}</code>. Включите её командой /service_toggle UUID.`);
+    }
+  } else if (text.startsWith("/service_price ")) {
+    const parts = text.slice(14).split("|").map((v: string) => v.trim());
+    const price = Number(parts[1]);
+    if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(parts[0]) || !Number.isFinite(price) || price < 0) {
+      await send(chatId, "Формат: /service_price UUID | новая_цена");
+    } else {
+      const { data, error } = await db.from("services").update({ price }).eq("id", parts[0]).select("name").maybeSingle();
+      await send(chatId, error ? "Не удалось изменить цену услуги." : !data ? "Услуга не найдена." :
+        `Цена услуги <b>${escapeHtml(data.name)}</b> обновлена: ${price} ₽.`);
     }
   } else if (text.startsWith("/service_toggle ")) {
     const id = text.slice(16).trim();
