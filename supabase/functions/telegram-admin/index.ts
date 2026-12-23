@@ -262,7 +262,7 @@ Deno.serve(async (req) => {
       const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\\n${escapeHtml(b.status)} · предоплата ${b.deposit_amount} ₽`);
       await editMessage(chatId,messageId,error||!zone?"Не удалось загрузить бронирования.":"<b>Ближайшие бронирования</b>\\n\\n"+(lines.join("\\n\\n")||"Активных броней нет."),[[{text:"Обновить",callback_data:"menu:bookings"},{text:"← Меню",callback_data:"menu:home"}]]);
       await answerCallback(callback.id);
-    if (data === "av:rooms") {
+    } else if (data === "av:rooms") {
       const { data: rooms, error } = await db.from("rooms")
         .select("id, name").eq("is_active", true).order("sort_order");
       if (error || !rooms?.length) {
@@ -335,7 +335,7 @@ Deno.serve(async (req) => {
         }
       }
     } else {
-      await answerCallback(callback.id, "Кнопка устарела. Откройте /availability заново.");
+      await answerCallback(callback.id, "Кнопка устарела. Вернитесь в главное меню.");
     }
     return new Response("ok");
   }
@@ -350,8 +350,6 @@ Deno.serve(async (req) => {
         [{text:"Расписание клуба",callback_data:"menu:hours"}]
       ]
     });
-  } else if (text === "/availability") {
-    await send(chatId,"<b>Свободное время</b>\\nВыберите зал:",{inline_keyboard:[[ {text:"Выбрать зал",callback_data:"av:rooms"} ],[{text:"← Меню",callback_data:"menu:home"}]]});
   } else if (text === "/hours") {
     const [{ data: rows, error: hoursError }, { data: tzRow, error: tzError }] = await Promise.all([
       db.from("opening_hours").select("weekday, opens_at, closes_at, is_closed").order("weekday"),
@@ -585,7 +583,7 @@ Deno.serve(async (req) => {
       }
     }
   } else {
-    await send(chatId, "Команда не распознана. Используйте /help.");
+    await send(chatId, "<b>CROWN BILLIARDS</b>\nВыберите действие на кнопках ниже:", { inline_keyboard: [\n      [{ text: "Свободное время", callback_data: "av:rooms" }],\n      [{ text: "Бронирования", callback_data: "menu:bookings" }],\n      [{ text: "Залы", callback_data: "menu:rooms" }, { text: "Услуги", callback_data: "menu:services" }],\n      [{ text: "Способы оплаты", callback_data: "menu:payments" }],\n      [{ text: "Расписание клуба", callback_data: "menu:hours" }]\n    ] });
   }
 
   return new Response("ok");
