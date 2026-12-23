@@ -13,6 +13,28 @@ function json(status: number, body: unknown, headers: Record<string, string>) {
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function clientIdentity(req: Request) {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return req.headers.get("cf-connecting-ip")?.trim()
+    || req.headers.get("x-real-ip")?.trim()
+    || forwarded
+    || "unknown";
+}
+
+async function checkRateLimit(db: any, req: Request, bucket: string, limit: number, seconds: number) {
+  const { data, error } = await db.rpc("consume_api_rate_limit", {
+    p_bucket: bucket,
+    p_identity: clientIdentity(req),
+    p_limit: limit,
+    p_window_seconds: seconds,
+  });
+  if (error) {
+    console.error("Rate limit check failed", error.code);
+    return null;
+  }
+  return data === true;
+}
+
 Deno.serve(async (req) => {
   const cors = headersFor(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -21,6 +43,14 @@ Deno.serve(async (req) => {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return json(500, { error: "Availability service is not configured" }, cors);
+
+  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  const allowed = await checkRateLimit(db, req, "availability", 60, 60);
+  if (allowed === null) return json(503, { error: "Availability service is temporarily unavailable." }, cors);
+  if (!allowed) return json(429, { error: "Too many availability requests. Please wait a moment." }, { ...cors, "Retry-After": "60" });
+
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (contentLength > 4000) return json(413, { error: "Request is too large" }, cors);
 
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json(400, { error: "Invalid JSON body" }, cors); }
@@ -34,7 +64,6 @@ Deno.serve(async (req) => {
     return json(400, { error: "Invalid availability request" }, cors);
   }
 
-  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.rpc("get_room_availability", {
     p_room_id: roomId, p_local_date: date, p_duration_minutes: duration,
   });
