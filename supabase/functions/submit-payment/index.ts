@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
   const ownerId = Deno.env.get("OWNER_TELEGRAM_ID");
   if (botToken && ownerId && row?.booking_code) {
     try {
-      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      const notification = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -104,7 +104,9 @@ Deno.serve(async (req) => {
           text: `CROWN BILLIARDS\nПоступила заявка на проверку оплаты.\nБронь: ${row.booking_code}\nОткройте раздел «Бронирования» в панели и подтвердите поступление средств или отклоните заявку.`,
           reply_markup: { inline_keyboard: [[{ text: "Открыть панель управления", url: "https://t.me/Crowbiladmbot" }]] },
         }),
+        signal: AbortSignal.timeout(5000),
       });
+      if (!notification.ok) console.error("Payment Telegram notification failed", notification.status);
     } catch (notifyError) {
       console.error("Telegram notification failed", notifyError);
     }
