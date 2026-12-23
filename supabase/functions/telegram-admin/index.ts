@@ -77,6 +77,10 @@ Deno.serve(async (req) => {
     await send(chatId,
       "<b>CROWN BILLIARDS — управление</b>\n\n" +
       "/bookings — ближайшие бронирования\n" +
+      "/hours — расписание по дням недели\n" +
+      "/hours_set ДЕНЬ | ЧЧ:ММ | ЧЧ:ММ — задать часы (1=Пн ... 7=Вс)\n" +
+      "/hours_closed ДЕНЬ — закрыть выбранный день\n" +
+      "/timezone Europe/Moscow — часовой пояс клуба (IANA)\n" +
       "/rooms — список залов\n" +
       "/room_add Название | вместимость | цена/час\n" +
       "/room_price ID | цена/час\n" +
@@ -92,6 +96,73 @@ Deno.serve(async (req) => {
       "/reject КОД — отклонить оплату\n" +
       "/help — помощь"
     );
+  } else if (text === "/hours") {
+    const [{ data: rows, error: hoursError }, { data: tzRow, error: tzError }] = await Promise.all([
+      db.from("opening_hours").select("weekday, opens_at, closes_at, is_closed").order("weekday"),
+      db.from("club_settings").select("value").eq("key", "timezone").maybeSingle(),
+    ]);
+    if (hoursError || tzError) {
+      await send(chatId, "Не удалось загрузить расписание. Проверьте, что миграция расписания применена.");
+    } else {
+      const days = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
+      const byDay = new Map((rows ?? []).map((r: any) => [r.weekday, r]));
+      const lines = days.map((day, index) => {
+        const row: any = byDay.get(index + 1);
+        if (!row) return "⚪ " + day + " — не настроен";
+        if (row.is_closed) return "🔴 " + day + " — выходной";
+        return "🟢 " + day + " — " + String(row.opens_at).slice(0, 5) + "–" + String(row.closes_at).slice(0, 5);
+      });
+      const timezone = tzRow?.value?.timezone ?? "НЕ ЗАДАН";
+      await send(chatId, "<b>Расписание CROWN BILLIARDS</b>\nЧасовой пояс: <code>" +
+        escapeHtml(String(timezone)) + "</code>\n\n" + lines.join("\n") +
+        "\n\nДень: 1=Пн, 2=Вт, 3=Ср, 4=Чт, 5=Пт, 6=Сб, 7=Вс.");
+    }
+  } else if (text.startsWith("/hours_set ")) {
+    const parts = text.slice(11).split("|").map((v: string) => v.trim());
+    const weekday = Number(parts[0]);
+    const timePattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+    if (parts.length !== 3 || !Number.isInteger(weekday) || weekday < 1 || weekday > 7 ||
+        !timePattern.test(parts[1]) || !timePattern.test(parts[2]) || parts[2] <= parts[1]) {
+      await send(chatId, "Формат: /hours_set ДЕНЬ | ЧЧ:ММ | ЧЧ:ММ\nПример: /hours_set 1 | 10:00 | 23:00\nДни: 1=Пн ... 7=Вс. Время закрытия должно быть позже времени открытия в тот же день.");
+    } else {
+      const { error } = await db.from("opening_hours").upsert({
+        weekday, opens_at: parts[1], closes_at: parts[2], is_closed: false,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "weekday" });
+      await send(chatId, error ? "Не удалось сохранить часы работы." :
+        "Часы сохранены: " + ["", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"][weekday] +
+        " " + parts[1] + "–" + parts[2] + ".");
+    }
+  } else if (text.startsWith("/hours_closed ")) {
+    const weekday = Number(text.slice(14).trim());
+    if (!Number.isInteger(weekday) || weekday < 1 || weekday > 7) {
+      await send(chatId, "Формат: /hours_closed ДЕНЬ (1=Пн ... 7=Вс)");
+    } else {
+      const { error } = await db.from("opening_hours").upsert({
+        weekday, opens_at: null, closes_at: null, is_closed: true,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "weekday" });
+      await send(chatId, error ? "Не удалось отметить день выходным." :
+        ["", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"][weekday] + " отмечен как выходной.");
+    }
+  } else if (text.startsWith("/timezone ")) {
+    const timezone = text.slice(10).trim();
+    let validTimezone = false;
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date());
+      validTimezone = true;
+    } catch {
+      validTimezone = false;
+    }
+    if (!validTimezone || timezone.length > 100) {
+      await send(chatId, "Укажите действующий IANA часовой пояс. Пример формата: /timezone Europe/Moscow");
+    } else {
+      const { error } = await db.from("club_settings").upsert({
+        key: "timezone", value: { timezone }, updated_at: new Date().toISOString(),
+      }, { onConflict: "key" });
+      await send(chatId, error ? "Не удалось сохранить часовой пояс." :
+        "Часовой пояс клуба сохранён: <code>" + escapeHtml(timezone) + "</code>.");
+    }
   } else if (text === "/rooms") {
     const { data, error } = await db.from("rooms")
       .select("name, capacity, hourly_rate, is_active")
