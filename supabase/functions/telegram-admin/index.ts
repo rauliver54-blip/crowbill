@@ -454,7 +454,7 @@ Deno.serve(async (req) => {
       }
     } else if (data === "menu:bookings") {
       const [{data:rows,error},{data:tz}]=await Promise.all([
-        db.from("bookings").select("public_code,customer_name,starts_at,duration_minutes,status,deposit_amount").in("status",["pending_payment","awaiting_manual_review","confirmed"]).gte("starts_at",new Date().toISOString()).order("starts_at").limit(10),
+        db.from("bookings").select("public_code,customer_name,starts_at,duration_minutes,status,deposit_amount").in("status",["pending_payment","awaiting_manual_review","confirmed"]).gte("starts_at",new Date(Date.now()-24*60*60*1000).toISOString()).order("starts_at").limit(10),
         db.from("club_settings").select("value").eq("key","timezone").maybeSingle()
       ]);
       const zone=tz?.value?.timezone;
@@ -473,7 +473,7 @@ Deno.serve(async (req) => {
       if(viewMatch){
         const code=viewMatch[1];
         const {data:b,error}=await db.from("bookings")
-          .select("id,public_code,room_id,customer_name,customer_phone,starts_at,duration_minutes,status,room_price,services_total,total_amount,deposit_amount,remaining_amount,customer_note,admin_note")
+          .select("id,public_code,room_id,customer_name,customer_phone,starts_at,ends_at,duration_minutes,status,room_price,services_total,total_amount,deposit_amount,remaining_amount,customer_note,admin_note")
           .eq("public_code",code).maybeSingle();
         if(error||!b) await answerCallback(callback.id,"Бронь не найдена.");
         else {
@@ -503,7 +503,7 @@ Deno.serve(async (req) => {
           ].filter(Boolean).join("\n");
           const keyboard:any[][]=[];
           if(b.status==="awaiting_manual_review") keyboard.push([{text:"Подтвердить оплату",callback_data:`booking:approve:${code}`},{text:"Отклонить оплату",callback_data:`booking:reject:${code}`}]);
-          if(b.status==="confirmed") keyboard.push([{text:"Отметить посещение завершённым",callback_data:`booking:complete:${code}`}]);
+          if(b.status==="confirmed" && new Date(b.ends_at).getTime() <= Date.now()) keyboard.push([{text:"Отметить посещение завершённым",callback_data:`booking:complete:${code}`}]);
           keyboard.push([{text:"← К бронированиям",callback_data:"menu:bookings"}]);
           await editMessage(chatId,messageId,details.slice(0,3900),keyboard);
           await answerCallback(callback.id);
@@ -511,7 +511,7 @@ Deno.serve(async (req) => {
       } else if(completeMatch){
         const code=completeMatch[1];
         const {data,error}=await db.from("bookings").update({status:"completed"})
-          .eq("public_code",code).eq("status","confirmed").select("public_code").maybeSingle();
+          .eq("public_code",code).eq("status","confirmed").lte("ends_at",new Date().toISOString()).select("public_code").maybeSingle();
         if(error||!data) await answerCallback(callback.id,"Не удалось завершить бронь. Проверьте её статус.");
         else {
           await answerCallback(callback.id,"Посещение отмечено завершённым.");
