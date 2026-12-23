@@ -39,7 +39,8 @@ Deno.serve(async (req) => {
   let failed = 0;
 
   await Promise.all((bookings ?? []).map(async (booking: any) => {
-    const when = new Date(booking.starts_at).toLocaleString("ru-RU", { timeZone: timezone });
+    try {
+      const when = new Date(booking.starts_at).toLocaleString("ru-RU", { timeZone: timezone });
     const text = [
       "CROWN BILLIARDS · Скорое посещение",
       `Бронь: ${booking.public_code}`,
@@ -51,7 +52,6 @@ Deno.serve(async (req) => {
       "До начала осталось не более часа.",
     ].join("\n");
 
-    try {
       const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
       }
     } catch (notifyError) {
       failed++;
-      await db.from("bookings").update({ reminder_sent_at: null }).eq("id", booking.booking_id);
+      await db.from("bookings").update({ reminder_claimed_at: null }).eq("id", booking.booking_id);
       console.error("Booking reminder delivery failed", notifyError instanceof Error ? notifyError.name : "unknown");
     }
   }));
