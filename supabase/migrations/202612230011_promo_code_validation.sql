@@ -1,1 +1,0 @@
--- Enforce valid percentage discounts on both insert and update.\nalter table public.promo_codes\n  add constraint promo_codes_percent_max_100\n  check (discount_type <> 'percent' or discount_value <= 100);\n
