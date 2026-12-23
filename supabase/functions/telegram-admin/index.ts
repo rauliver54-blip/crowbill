@@ -164,13 +164,13 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть форму. Примените миграции 010 и 011.");return;}
   const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${field.kind==="choice"?"Введите percent для процента или fixed для фиксированной суммы.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-»."}`,{force_reply:true,selective:true});
-  try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
+  try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
   if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table==="promo_codes"?"promos":table}`}]]);return;}
   const label=table==="payment_methods"?item.title:table==="promo_codes"?item.code:item.name;
-  const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}\\nФото: ${escapeHtml(item.image_url??"—")}`:
+  const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}\nФото: ${escapeHtml(item.image_url??"—")}`:
     table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
     table==="payment_methods"?`Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`:
     `Скидка: ${item.discount_type==="percent"?item.discount_value+"%":item.discount_value+" ₽"}\nИспользований: ${item.uses_count??0}${item.max_uses==null?"":" / "+item.max_uses}`;
