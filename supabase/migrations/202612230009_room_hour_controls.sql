@@ -41,6 +41,9 @@ begin
   if not exists (select 1 from public.rooms where id = p_room_id and is_active = true) then
     raise exception 'Room is unavailable' using errcode = 'P0002';
   end if;
+  -- Serialize manual blocks against booking creation, which takes FOR SHARE
+  -- on the same room row in create_booking().
+  perform 1 from public.rooms where id = p_room_id for update;
 
   select value->>'timezone' into v_timezone
     from public.club_settings where key = 'timezone';
@@ -243,3 +246,64 @@ $$;
 
 comment on table public.room_time_blocks is
   'Manual one-hour blocks for an individual room and local date. These never override opening hours or existing bookings.';
+
+
+-- Enforce manual room blocks at the database boundary as well as in availability.
+-- The room-row lock in set_room_hour_block serializes this check against create_booking().
+create or replace function public.enforce_booking_opening_hours()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_timezone text;
+  v_local_start timestamp;
+  v_local_end timestamp;
+  v_hours public.opening_hours%rowtype;
+begin
+  if new.status not in ('pending_payment', 'awaiting_manual_review', 'confirmed') then
+    return new;
+  end if;
+
+  select value->>'timezone' into v_timezone
+    from public.club_settings where key = 'timezone';
+  if coalesce(v_timezone, '') = '' then
+    raise exception 'Club timezone is not configured' using errcode = '22023';
+  end if;
+
+  v_local_start := new.starts_at at time zone v_timezone;
+  v_local_end := new.ends_at at time zone v_timezone;
+
+  if v_local_start::date <> v_local_end::date then
+    raise exception 'Booking must fit within the same local business day' using errcode = '22023';
+  end if;
+  if extract(minute from v_local_start)::integer % 30 <> 0
+     or extract(second from v_local_start) <> 0 then
+    raise exception 'Booking start must be on a 30-minute boundary' using errcode = '22023';
+  end if;
+
+  select * into v_hours
+    from public.opening_hours
+   where weekday = extract(isodow from v_local_start)::smallint;
+
+  if not found or v_hours.is_closed then
+    raise exception 'Club is closed on the selected day' using errcode = '22023';
+  end if;
+
+  if v_local_start::time < v_hours.opens_at or v_local_end::time > v_hours.closes_at then
+    raise exception 'Selected time is outside club opening hours' using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1 from public.room_time_blocks x
+     where x.room_id = new.room_id
+       and tstzrange(x.starts_at, x.ends_at, '[)') &&
+           tstzrange(new.starts_at, new.ends_at, '[)')
+  ) then
+    raise exception 'Selected time is manually blocked for this room' using errcode = '23P01';
+  end if;
+
+  return new;
+end;
+$$;
