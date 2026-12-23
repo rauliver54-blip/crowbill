@@ -250,9 +250,69 @@ Deno.serve(async (req) => {
         db.from("club_settings").select("value").eq("key","timezone").maybeSingle()
       ]);
       const days=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"],map=new Map((rows??[]).map((x:any)=>[x.weekday,x]));
-      const lines=days.map((day,i)=>{const x:any=map.get(i+1);return !x?`⚪ ${day} — не настроен`:x.is_closed?`🔴 ${day} — выходной`:`🟢 ${day} — ${String(x.opens_at).slice(0,5)}–${String(x.closes_at).slice(0,5)}`;});
-      await editMessage(chatId,messageId,"<b>Расписание клуба</b>\nЧасовой пояс: <code>"+escapeHtml(String(tz?.value?.timezone??"не задан"))+"</code>\n\n"+lines.join("\n"),[[{text:"← Меню",callback_data:"menu:home"}]]);
+      const keyboard=days.map((day,i)=>{const x:any=map.get(i+1);const state=!x?"⚪ не настроен":x.is_closed?"🔴 выходной":`🟢 ${String(x.opens_at).slice(0,5)}–${String(x.closes_at).slice(0,5)}`;return [{text:`${day} · ${state}`,callback_data:`hrs:day:${i+1}`}];});
+      keyboard.push([{text:"← Меню",callback_data:"menu:home"}]);
+      await editMessage(chatId,messageId,"<b>Расписание клуба</b>\nЧасовой пояс: <code>"+escapeHtml(String(tz?.value?.timezone??"не задан"))+"</code>\n\nВыберите день:",keyboard);
       await answerCallback(callback.id);
+    } else if (data.startsWith("hrs:day:")) {
+      const day=Number(data.slice(8));
+      if(!Number.isInteger(day)||day<1||day>7) await answerCallback(callback.id,"Некорректный день.");
+      else {
+        const {data:row}=await db.from("opening_hours").select("opens_at,closes_at,is_closed").eq("weekday",day).maybeSingle();
+        const dayName=["","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"][day];
+        const state=!row?"Не настроен":row.is_closed?"Выходной":`${String(row.opens_at).slice(0,5)}–${String(row.closes_at).slice(0,5)}`;
+        await editMessage(chatId,messageId,`<b>${dayName}</b>\nТекущее расписание: ${state}\nВыберите действие:`,[
+          [{text:"Установить часы работы",callback_data:`hrs:open:${day}`}],
+          [{text:"Отметить выходным",callback_data:`hrs:closed:${day}`}],
+          [{text:"← К дням",callback_data:"menu:hours"}]
+        ]);
+        await answerCallback(callback.id);
+      }
+    } else if (data.startsWith("hrs:closed:")) {
+      const day=Number(data.slice(11));
+      if(!Number.isInteger(day)||day<1||day>7) await answerCallback(callback.id,"Некорректный день.");
+      else {
+        const {error}=await db.from("opening_hours").upsert({weekday:day,opens_at:null,closes_at:null,is_closed:true,updated_at:new Date().toISOString()},{onConflict:"weekday"});
+        if(error) await answerCallback(callback.id,"Не удалось сохранить выходной.");
+        else {await answerCallback(callback.id,"День отмечен выходным.");await editMessage(chatId,messageId,"<b>Расписание обновлено</b>",[[{text:"← К расписанию",callback_data:"menu:hours"}],[{text:"В меню",callback_data:"menu:home"}]]);}
+      }
+    } else if (data.startsWith("hrs:open:")) {
+      const day=Number(data.slice(9));
+      if(!Number.isInteger(day)||day<1||day>7) await answerCallback(callback.id,"Некорректный день.");
+      else {
+        const keyboard:any[][]=[];
+        for(let h=0;h<23;h+=4) keyboard.push(Array.from({length:Math.min(4,23-h)},(_,i)=>h+i).map(hour=>({text:`${String(hour).padStart(2,"0")}:00`,callback_data:`hrs:close:${day}:${hour}`})));
+        keyboard.push([{text:"← Назад",callback_data:`hrs:day:${day}`}]);
+        await editMessage(chatId,messageId,"<b>Время открытия</b>\nВыберите час:",keyboard);
+        await answerCallback(callback.id);
+      }
+    } else if (data.startsWith("hrs:close:")) {
+      const match=data.match(/^hrs:close:([1-7]):([0-2]?[0-9])$/);
+      if(!match) await answerCallback(callback.id,"Некорректное время.");
+      else {
+        const day=Number(match[1]),open=Number(match[2]);
+        if(open>22) await answerCallback(callback.id,"Время открытия должно быть раньше 23:00.");
+        else {
+          const keyboard:any[][]=[];
+          for(let h=open+1;h<=23;h+=4) keyboard.push(Array.from({length:Math.min(4,24-h)},(_,i)=>h+i).map(hour=>({text:`${String(hour).padStart(2,"0")}:00`,callback_data:`hrs:save:${day}:${open}:${hour}`})));
+          keyboard.push([{text:"← Назад",callback_data:`hrs:open:${day}`}]);
+          await editMessage(chatId,messageId,"<b>Время закрытия</b>\nВыберите час:",keyboard);
+          await answerCallback(callback.id);
+        }
+      }
+    } else if (data.startsWith("hrs:save:")) {
+      const match=data.match(/^hrs:save:([1-7]):([0-2]?[0-9]):([0-2]?[0-9])$/);
+      if(!match) await answerCallback(callback.id,"Некорректное расписание.");
+      else {
+        const day=Number(match[1]),open=Number(match[2]),close=Number(match[3]);
+        if(open>=close||close>23) await answerCallback(callback.id,"Время закрытия должно быть позже открытия.");
+        else {
+          const pad=(n:number)=>String(n).padStart(2,"0");
+          const {error}=await db.from("opening_hours").upsert({weekday:day,opens_at:`${pad(open)}:00`,closes_at:`${pad(close)}:00`,is_closed:false,updated_at:new Date().toISOString()},{onConflict:"weekday"});
+          if(error) await answerCallback(callback.id,"Не удалось сохранить часы работы.");
+          else {await answerCallback(callback.id,"Расписание сохранено.");await editMessage(chatId,messageId,`<b>Сохранено</b>\n${pad(open)}:00–${pad(close)}:00`,[[{text:"← К расписанию",callback_data:"menu:hours"}],[{text:"В меню",callback_data:"menu:home"}]]);}
+        }
+      }
     } else if (data === "menu:bookings") {
       const [{data:rows,error},{data:tz}]=await Promise.all([
         db.from("bookings").select("public_code,customer_name,starts_at,duration_minutes,status,deposit_amount").in("status",["pending_payment","awaiting_manual_review","confirmed"]).gte("starts_at",new Date().toISOString()).order("starts_at").limit(10),
@@ -260,8 +320,20 @@ Deno.serve(async (req) => {
       ]);
       const zone=tz?.value?.timezone;
       const lines=(rows??[]).map((b:any)=>`<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone})}, ${b.duration_minutes} мин.\n${escapeHtml(b.status)} · предоплата ${b.deposit_amount} ₽`);
-      await editMessage(chatId,messageId,error||!zone?"Не удалось загрузить бронирования.":"<b>Ближайшие бронирования</b>\n\n"+(lines.join("\n\n")||"Активных броней нет."),[[{text:"Обновить",callback_data:"menu:bookings"},{text:"← Меню",callback_data:"menu:home"}]]);
+      const keyboard:any[][]=[];
+      for(const b of (rows??[])) if(b.status==="awaiting_manual_review") keyboard.push([{text:`Подтвердить ${b.public_code}`,callback_data:`booking:approve:${b.public_code}`},{text:"Отклонить",callback_data:`booking:reject:${b.public_code}`}]);
+      keyboard.push([{text:"Обновить",callback_data:"menu:bookings"},{text:"← Меню",callback_data:"menu:home"}]);
+      await editMessage(chatId,messageId,error||!zone?"Не удалось загрузить бронирования.":"<b>Ближайшие бронирования</b>\n\n"+(lines.join("\n\n")||"Активных броней нет."),keyboard);
       await answerCallback(callback.id);
+    } else if (data.startsWith("booking:")) {
+      const match=data.match(/^booking:(approve|reject):([A-F0-9]{8,16})$/i);
+      if(!match) await answerCallback(callback.id,"Некорректное действие.");
+      else {
+        const approve=match[1]==="approve",code=match[2];
+        const {error}=await db.rpc("admin_review_booking_payment",{p_telegram_user_id:fromId,p_booking_code:code,p_approve:approve,p_comment:approve?"Подтверждено администратором в Telegram":"Отклонено администратором в Telegram"});
+        if(error) await answerCallback(callback.id,"Не удалось обработать оплату. Обновите список.");
+        else {await answerCallback(callback.id,approve?"Оплата подтверждена.":"Оплата отклонена.");await editMessage(chatId,messageId,approve?`Бронь <b>${escapeHtml(code)}</b> подтверждена.`:`Оплата брони <b>${escapeHtml(code)}</b> отклонена. Клиенту доступно повторное внесение предоплаты в течение 10 минут.`,[[{text:"К списку бронирований",callback_data:"menu:bookings"}],[{text:"В меню",callback_data:"menu:home"}]]);}
+      }
     } else if (data === "av:rooms") {
       const { data: rooms, error } = await db.from("rooms")
         .select("id, name").eq("is_active", true).order("sort_order");
