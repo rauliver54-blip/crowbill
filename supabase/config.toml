@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.submit-payment]
 verify_jwt = false
+
+[functions.availability]
+verify_jwt = false
