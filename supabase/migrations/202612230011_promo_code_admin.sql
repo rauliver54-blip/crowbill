@@ -8,3 +8,8 @@ alter table public.admin_wizard_sessions
 
 comment on table public.admin_wizard_sessions is
   'Private, short-lived Telegram admin form state. Access is service-role only.';
+
+-- Keep percentage discounts below 100% so a positive booking total retains a positive 50% deposit.
+alter table public.promo_codes
+  add constraint promo_codes_percent_max_100
+  check (discount_type <> 'percent' or discount_value < 100);
