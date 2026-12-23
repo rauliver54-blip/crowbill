@@ -144,7 +144,7 @@ async function promptSiteText(chatId:number,userId:number,key:string){
     telegram_user_id:userId,chat_id:chatId,entity_table:"site_content",action:"edit",
     entity_id:null,field_name:key,step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
-  if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 011.");return;}
+  if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 010.");return;}
   const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте новый текст ответом на это сообщение. Для адреса и телефона отправьте «-», чтобы очистить поле.`,{force_reply:true,selective:true});
   try {const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);} catch {await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
 }
