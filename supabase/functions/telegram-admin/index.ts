@@ -127,11 +127,15 @@ function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":t
 async function promptWizard(chatId:number,userId:number,table:WizardTable,action:"create"|"edit",fieldName:string|null,step:number,payload:Record<string,unknown>,entityId:string|null){
   const fields=action==="create"?wizardFields[table]:wizardFields[table].filter(f=>f.key===fieldName);
   const field=fields[step];
+  if(action==="edit" && entityId && Object.keys(payload).length===0){
+    const {data:current}=await db.from(table).select("*").eq("id",entityId).maybeSingle();
+    if(current) payload={...current};
+  }
   const {error}=await db.from("admin_wizard_sessions").upsert({
     telegram_user_id:userId,chat_id:chatId,entity_table:table,action,entity_id:entityId,
     field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
-  if(error){await send(chatId,"Не удалось открыть форму. Примените миграцию 010.");return;}
+  if(error){await send(chatId,"Не удалось открыть форму. Примените миграции 010 и 011.");return;}
   await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${field.kind==="choice"?"Введите percent для процента или fixed для фиксированной суммы.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-»."}`,{force_reply:true,selective:true});
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
@@ -240,7 +244,7 @@ Deno.serve(async (req) => {
       let parsed:unknown=value;
       if(value.length>1200){await send(chatId,"Слишком длинное значение. Повторите ввод.",{force_reply:true});return new Response("ok");}
       if(field.kind==="code") { if(!/^[A-Z0-9_-]{3,24}$/.test(value.toUpperCase())){await send(chatId,"Код: 3–24 символа A–Z, 0–9, _ или -.",{force_reply:true});return new Response("ok");} parsed=value.toUpperCase(); }
-      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v)){await send(chatId,"Введите percent или fixed.",{force_reply:true});return new Response("ok");} parsed=v; }
+      else if(field.kind==="choice") { const v=value.toLowerCase(); if(!["percent","fixed"].includes(v) || (v==="percent" && Number(session.payload?.discount_value)>100)){await send(chatId,"Введите percent или fixed; процентная скидка не может превышать 100.",{force_reply:true});return new Response("ok");} parsed=v; }
       else if(field.kind==="optional_number" && value==="-") parsed=null;
       else if(field.kind==="number"||field.kind==="money"||field.kind==="optional_number"){
         const n=Number(value.replace(",","."));
