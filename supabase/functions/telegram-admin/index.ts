@@ -78,6 +78,12 @@ Deno.serve(async (req) => {
       "<b>CROWN BILLIARDS — управление</b>\n\n" +
       "/bookings — ближайшие бронирования\n" +
       "/rooms — список залов\n" +
+      "/room_add Название | вместимость | цена/час\n" +
+      "/room_price ID | цена/час\n" +
+      "/room_toggle ID — включить/выключить зал\n" +
+      "/services — список услуг\n" +
+      "/service_add Название | цена | единица\n" +
+      "/payment_add Название | инструкция | ссылка | реквизиты\n" +
       "/confirm КОД — подтвердить поступление оплаты\n" +
       "/reject КОД — отклонить оплату\n" +
       "/help — помощь"
@@ -95,6 +101,72 @@ Deno.serve(async (req) => {
         `${room.is_active ? "🟢" : "⚪"} <b>${escapeHtml(room.name)}</b>\nВместимость: ${room.capacity}\nЦена/час: ${room.hourly_rate} ₽`
       );
       await send(chatId, lines.join("\n\n"));
+    }
+  } else if (text.startsWith("/room_add ")) {
+    const parts = text.slice(10).split("|").map((v: string) => v.trim());
+    const capacity = Number(parts[1]);
+    const rate = Number(parts[2]);
+    if (parts.length !== 3 || !parts[0] || !Number.isInteger(capacity) || capacity < 1 || capacity > 100 || !Number.isFinite(rate) || rate < 0) {
+      await send(chatId, "Формат: /room_add Название | вместимость | цена/час");
+    } else {
+      const { data, error } = await db.from("rooms").insert({
+        name: parts[0].slice(0, 100), capacity, hourly_rate: rate, is_active: false
+      }).select("id, name").single();
+      await send(chatId, error ? "Не удалось создать зал: " + escapeHtml(error.message) :
+        `Создан зал <b>${escapeHtml(data.name)}</b>. ID: <code>${data.id}</code>. Он выключен до публикации командой /room_toggle.`);
+    }
+  } else if (text.startsWith("/room_price ")) {
+    const parts = text.slice(12).split("|").map((v: string) => v.trim());
+    const rate = Number(parts[1]);
+    if (parts.length !== 2 || !/^[0-9a-f-]{36}$/i.test(parts[0]) || !Number.isFinite(rate) || rate < 0) {
+      await send(chatId, "Формат: /room_price UUID | новая_цена_за_час");
+    } else {
+      const { data, error } = await db.from("rooms").update({ hourly_rate: rate }).eq("id", parts[0]).select("name").maybeSingle();
+      await send(chatId, error ? "Ошибка изменения цены." : !data ? "Зал не найден." : `Цена зала <b>${escapeHtml(data.name)}</b> обновлена: ${rate} ₽/час.`);
+    }
+  } else if (text.startsWith("/room_toggle ")) {
+    const id = text.slice(13).trim();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      await send(chatId, "Формат: /room_toggle UUID");
+    } else {
+      const { data: room, error: readError } = await db.from("rooms").select("is_active, name").eq("id", id).maybeSingle();
+      if (readError || !room) await send(chatId, "Зал не найден.");
+      else {
+        const { error } = await db.from("rooms").update({ is_active: !room.is_active }).eq("id", id);
+        await send(chatId, error ? "Не удалось изменить статус зала." :
+          `Зал <b>${escapeHtml(room.name)}</b> теперь ${room.is_active ? "выключен" : "включён"}.`);
+      }
+    }
+  } else if (text === "/services") {
+    const { data, error } = await db.from("services").select("id, name, price, unit, is_active").order("sort_order");
+    if (error) await send(chatId, "Не удалось загрузить услуги.");
+    else if (!data?.length) await send(chatId, "Услуг пока нет.");
+    else await send(chatId, data.map((s: any) =>
+      `${s.is_active ? "🟢" : "⚪"} <b>${escapeHtml(s.name)}</b> — ${s.price} ₽ / ${escapeHtml(s.unit)}\nID: <code>${s.id}</code>`
+    ).join("\n\n"));
+  } else if (text.startsWith("/service_add ")) {
+    const parts = text.slice(13).split("|").map((v: string) => v.trim());
+    const price = Number(parts[1]);
+    if (parts.length !== 3 || !parts[0] || !Number.isFinite(price) || price < 0 || !parts[2]) {
+      await send(chatId, "Формат: /service_add Название | цена | единица");
+    } else {
+      const { data, error } = await db.from("services").insert({
+        name: parts[0].slice(0, 100), price, unit: parts[2].slice(0, 30), is_active: false
+      }).select("id, name").single();
+      await send(chatId, error ? "Не удалось создать услугу: " + escapeHtml(error.message) :
+        `Услуга <b>${escapeHtml(data.name)}</b> создана и выключена. ID: <code>${data.id}</code>. Активируйте её в следующем обновлении панели.`);
+    }
+  } else if (text.startsWith("/payment_add ")) {
+    const parts = text.slice(13).split("|").map((v: string) => v.trim());
+    if (parts.length !== 4 || !parts[0] || (!parts[1] && !parts[2] && !parts[3])) {
+      await send(chatId, "Формат: /payment_add Название | инструкция | ссылка | реквизиты");
+    } else {
+      const { data, error } = await db.from("payment_methods").insert({
+        title: parts[0].slice(0, 100), instructions: parts[1].slice(0, 1000),
+        payment_url: parts[2] || null, requisites: parts[3] || null, is_active: false
+      }).select("id, title").single();
+      await send(chatId, error ? "Не удалось сохранить способ оплаты: " + escapeHtml(error.message) :
+        `Способ оплаты <b>${escapeHtml(data.title)}</b> сохранён выключенным. ID: <code>${data.id}</code>. Его публикацию добавим в следующем этапе.`);
     }
   } else if (text === "/bookings") {
     const { data, error } = await db.from("bookings")
