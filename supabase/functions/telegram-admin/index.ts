@@ -285,19 +285,25 @@ Deno.serve(async (req) => {
         `Способ оплаты <b>${escapeHtml(data.title)}</b> сохранён выключенным. ID: <code>${data.id}</code>. Включите его командой /payment_toggle UUID.`);
     }
   } else if (text === "/bookings") {
-    const { data, error } = await db.from("bookings")
-      .select("public_code, customer_name, customer_phone, starts_at, duration_minutes, status, deposit_amount")
-      .in("status", ["pending_payment", "awaiting_manual_review", "confirmed"])
-      .gte("starts_at", new Date().toISOString())
-      .order("starts_at")
-      .limit(10);
+    const [{ data, error }, { data: tzRow }] = await Promise.all([
+      db.from("bookings")
+        .select("public_code, customer_name, customer_phone, starts_at, duration_minutes, status, deposit_amount")
+        .in("status", ["pending_payment", "awaiting_manual_review", "confirmed"])
+        .gte("starts_at", new Date().toISOString())
+        .order("starts_at")
+        .limit(10),
+      db.from("club_settings").select("value").eq("key", "timezone").maybeSingle(),
+    ]);
+    const timezone = tzRow?.value?.timezone;
     if (error) {
       await send(chatId, "Не удалось загрузить бронирования.");
     } else if (!data?.length) {
       await send(chatId, "Ближайших активных бронирований нет.");
+    } else if (!timezone) {
+      await send(chatId, "Сначала задайте часовой пояс клуба командой /timezone Region/City.");
     } else {
       const lines = data.map((b) =>
-        `<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}, ${b.duration_minutes} мин.\nТелефон: ${escapeHtml(b.customer_phone)}\nСтатус: ${b.status}\nПредоплата: ${b.deposit_amount} ₽`
+        `<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU", { timeZone: timezone })}, ${b.duration_minutes} мин.\nТелефон: ${escapeHtml(b.customer_phone)}\nСтатус: ${b.status}\nПредоплата: ${b.deposit_amount} ₽`
       );
       await send(chatId, lines.join("\n\n"));
     }
