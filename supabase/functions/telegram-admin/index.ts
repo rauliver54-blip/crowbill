@@ -152,15 +152,12 @@ async function promptSiteText(chatId:number,userId:number,key:string){
 async function promptWizard(chatId:number,userId:number,table:WizardTable,action:"create"|"edit",fieldName:string|null,step:number,payload:Record<string,unknown>,entityId:string|null){
   const fields=action==="create"?wizardFields[table]:wizardFields[table].filter(f=>f.key===fieldName);
   const field=fields[step];
-  if(action==="edit" && entityId && Object.keys(payload).length===0){
-    const {data:current}=await db.from(table).select("*").eq("id",entityId).maybeSingle();
-  }
   const {error}=await db.from("admin_wizard_sessions").upsert({
     telegram_user_id:userId,chat_id:chatId,entity_table:table,action,entity_id:entityId,
     field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть форму. Примените миграции 010 и 011.");return;}
-  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${field.kind==="choice"?"Введите percent для процента или fixed для фиксированной суммы.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-»."}`,{force_reply:true,selective:true});
+  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\nОтправьте значение одним сообщением. Для необязательного поля отправьте «-».`,{force_reply:true,selective:true});
   try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
