@@ -115,6 +115,37 @@ async function showAvailabilityGrid(chatId: number, messageId: number, roomId: s
     keyboard);
 }
 
+
+type WizardTable = "rooms" | "services" | "payment_methods";
+const wizardFields: Record<WizardTable, {key:string;label:string;kind:string}[]> = {
+  rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"}],
+  services: [{key:"name",label:"Название услуги",kind:"text"},{key:"price",label:"Цена (₽)",kind:"money"},{key:"unit",label:"Единица (например: шт., час)",kind:"text"},{key:"description",label:"Описание",kind:"text"}],
+  payment_methods: [{key:"title",label:"Название способа оплаты",kind:"text"},{key:"instructions",label:"Инструкция для клиента",kind:"text"},{key:"payment_url",label:"Ссылка на оплату (или «-»)",kind:"url"},{key:"requisites",label:"Реквизиты (или «-»)",kind:"text"}],
+};
+function wizardTableTitle(table:WizardTable){return table==="rooms"?"Залы":table==="services"?"Услуги":"Способы оплаты";}
+async function promptWizard(chatId:number,userId:number,table:WizardTable,action:"create"|"edit",fieldName:string|null,step:number,payload:Record<string,unknown>,entityId:string|null){
+  const fields=action==="create"?wizardFields[table]:wizardFields[table].filter(f=>f.key===fieldName);
+  const field=fields[step];
+  const {error}=await db.from("admin_wizard_sessions").upsert({
+    telegram_user_id:userId,chat_id:chatId,entity_table:table,action,entity_id:entityId,
+    field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
+  },{onConflict:"telegram_user_id"});
+  if(error){await send(chatId,"Не удалось открыть форму. Примените миграцию 010.");return;}
+  await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\nОтправьте значение одним сообщением. Для необязательного поля отправьте «-».`,{force_reply:true,selective:true});
+}
+async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
+  const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
+  if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]);return;}
+  const label=table==="payment_methods"?item.title:item.name;
+  const details=table==="rooms"?`Вместимость: ${item.capacity}\nЦена: ${item.hourly_rate} ₽/час\nОписание: ${escapeHtml(item.description??"")}`:
+    table==="services"?`Цена: ${item.price} ₽\nЕдиница: ${escapeHtml(item.unit)}\nОписание: ${escapeHtml(item.description??"")}`:
+    `Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`;
+  const fields=wizardFields[table];
+  const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table}:${id}:${field.key}`}]);
+  keyboard.push([{text:item.is_active?"Выключить":"Включить",callback_data:`toggle:${table}:${id}`}]);
+  keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
+  await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
+}
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (!botToken || !webhookSecret || !ownerTelegramId || !supabaseUrl || !serviceRoleKey) {
@@ -196,6 +227,47 @@ Deno.serve(async (req) => {
     return new Response("ok");
   }
 
+  if (!callback && text) {
+    const {data:session}=await db.from("admin_wizard_sessions").select("*")
+      .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
+    if(session) {
+      const table=session.entity_table as WizardTable;
+      const field=session.action==="create"?wizardFields[table][session.step]:wizardFields[table].find(x=>x.key===session.field_name);
+      if(!field){await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Форма устарела. Откройте раздел заново.");return new Response("ok");}
+      const value=text.trim();
+      let parsed:unknown=value;
+      if(value.length>1200){await send(chatId,"Слишком длинное значение. Повторите ввод.",{force_reply:true});return new Response("ok");}
+      if(field.kind==="number"||field.kind==="money"){
+        const n=Number(value.replace(",","."));
+        if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)){
+          await send(chatId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.",{force_reply:true});return new Response("ok");
+        }
+        parsed=n;
+      } else if(field.kind==="url"){
+        if(value!=="-"){try{const u=new URL(value);if(!["https:","http:"].includes(u.protocol))throw new Error();parsed=u.toString();}catch{await send(chatId,"Введите корректную ссылку http(s) или «-».",{force_reply:true});return new Response("ok");}}
+        else parsed=null;
+      } else {
+        if(value==="-"&&["description","instructions","requisites"].includes(field.key)) parsed="";
+        else if(!value){await send(chatId,"Значение не должно быть пустым. Повторите ввод.",{force_reply:true});return new Response("ok");}
+        else parsed=value.slice(0,field.key==="unit"?30:field.key==="description"||field.key==="instructions"||field.key==="requisites"?1000:100);
+      }
+      const payload={...(session.payload??{}),[field.key]:parsed};
+      if(session.action==="create"&&session.step+1<wizardFields[table].length){
+        await promptWizard(chatId,fromId,table,"create",null,session.step+1,payload,null);
+      } else {
+        const write= session.action==="create"
+          ? await db.from(table).insert({...payload,is_active:false}).select("id").single()
+          : await db.from(table).update(payload).eq("id",session.entity_id).select("id").maybeSingle();
+        await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
+        if(write.error||!write.data) await send(chatId,"Не удалось сохранить изменения. Проверьте обязательные поля и повторите попытку.");
+        else {
+          await send(chatId,session.action==="create"?"Запись создана и выключена. Включите её кнопкой в карточке.":"Изменения сохранены.",{inline_keyboard:[[{text:"Открыть запись",callback_data:`item:${table}:${write.data.id}`}],[{text:"К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]});
+        }
+      }
+      return new Response("ok");
+    }
+  }
+
   if (callback) {
     const data = typeof callback.data === "string" ? callback.data : "";
     const messageId = message?.message_id;
@@ -214,34 +286,44 @@ Deno.serve(async (req) => {
       await editMessage(chatId,messageId,"<b>Свободное время</b>\nВыберите зал:",[[{text:"← Меню",callback_data:"menu:home"}],[{text:"Обновить список залов",callback_data:"av:rooms"}]]);
       await answerCallback(callback.id);
     } else if (data === "menu:rooms" || data === "menu:services" || data === "menu:payments") {
-      const table=data==="menu:rooms"?"rooms":data==="menu:services"?"services":"payment_methods";
+      const table:WizardTable=data==="menu:rooms"?"rooms":data==="menu:services"?"services":"payment_methods";
       const field=table==="payment_methods"?"title":"name";
       const {data:items,error}=await db.from(table).select("*").order("sort_order");
       if(error) await answerCallback(callback.id,"Не удалось загрузить список.");
       else {
-        const keyboard=(items??[]).map((item:any)=>[{text:`${item.is_active?"🟢":"⚪"} ${item[field]}`,callback_data:`toggle:${table}:${item.id}`}]);
+        const keyboard=(items??[]).map((item:any)=>[{text:`${item.is_active?"🟢":"⚪"} ${String(item[field]).slice(0,48)}`,callback_data:`item:${table}:${item.id}`}]);
+        keyboard.push([{text:"+ Добавить",callback_data:`add:${table}`}]);
         keyboard.push([{text:"← Меню",callback_data:"menu:home"}]);
-        const title=table==="rooms"?"Залы":table==="services"?"Услуги":"Способы оплаты";
-        await editMessage(chatId,messageId,`<b>${title}</b>\nНажмите на запись, чтобы включить или выключить её.`,keyboard);
+        await editMessage(chatId,messageId,`<b>${wizardTableTitle(table)}</b>\nВыберите запись для настройки или добавьте новую.`,keyboard);
         await answerCallback(callback.id);
+      }
+    } else if (data.startsWith("add:")) {
+      const table=data.slice(4) as WizardTable;
+      if(!["rooms","services","payment_methods"].includes(table)) await answerCallback(callback.id,"Неизвестный раздел.");
+      else {await promptWizard(chatId,fromId,table,"create",null,0,{},null);await answerCallback(callback.id);}
+    } else if (data.startsWith("item:")) {
+      const match=data.match(/^item:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
+      if(!match) await answerCallback(callback.id,"Некорректная запись.");
+      else {await showEntityCard(chatId,messageId,match[1] as WizardTable,match[2]);await answerCallback(callback.id);}
+    } else if (data.startsWith("field:")) {
+      const match=data.match(/^field:(rooms|services|payment_methods):([0-9a-f-]{36}):([a-z_]+)$/i);
+      if(!match) await answerCallback(callback.id,"Некорректное поле.");
+      else {
+        const table=match[1] as WizardTable,field=wizardFields[match[1] as WizardTable].find(x=>x.key===match[3]);
+        if(!field) await answerCallback(callback.id,"Поле недоступно.");
+        else {await promptWizard(chatId,fromId,table,"edit",field.key,0,{},match[2]);await answerCallback(callback.id);}
       }
     } else if (data.startsWith("toggle:")) {
       const match=data.match(/^toggle:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
       if(!match) await answerCallback(callback.id,"Некорректная кнопка.");
       else {
-        const table=match[1],id=match[2],field=table==="payment_methods"?"title":"name";
+        const table=match[1] as WizardTable,id=match[2];
         const {data:item,error}=await db.from(table).select("is_active").eq("id",id).maybeSingle();
         if(error||!item) await answerCallback(callback.id,"Запись не найдена.");
         else {
           const {error:updateError}=await db.from(table).update({is_active:!item.is_active}).eq("id",id);
           if(updateError) await answerCallback(callback.id,"Не удалось изменить статус.");
-          else {
-            const {data:items}=await db.from(table).select("*").order("sort_order");
-            const keyboard=(items??[]).map((x:any)=>[{text:`${x.is_active?"🟢":"⚪"} ${x[field]}`,callback_data:`toggle:${table}:${x.id}`}]);
-            keyboard.push([{text:"← Меню",callback_data:"menu:home"}]);
-            await editMessage(chatId,messageId,"<b>Статус обновлён</b>",keyboard);
-            await answerCallback(callback.id,item.is_active?"Выключено.":"Включено.");
-          }
+          else {await answerCallback(callback.id,item.is_active?"Выключено.":"Включено.");await showEntityCard(chatId,messageId,table,id);}
         }
       }
     } else if (data === "menu:hours") {
