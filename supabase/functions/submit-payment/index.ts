@@ -101,7 +101,8 @@ Deno.serve(async (req) => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           chat_id: ownerId,
-          text: `CROWN BILLIARDS\nПоступила заявка на проверку оплаты.\nБронь: ${row.booking_code}\nПроверьте поступление средств и подтвердите командой /confirm ${row.booking_code} либо отклоните /reject ${row.booking_code}.`,
+          text: `CROWN BILLIARDS\nПоступила заявка на проверку оплаты.\nБронь: ${row.booking_code}\nОткройте раздел «Бронирования» в панели и подтвердите поступление средств или отклоните заявку.`,
+          reply_markup: { inline_keyboard: [[{ text: "Открыть панель управления", url: "https://t.me/Crowbiladmbot" }]] },
         }),
       });
     } catch (notifyError) {
