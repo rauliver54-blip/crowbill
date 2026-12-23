@@ -20,6 +20,9 @@ export default function BookingForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [booking, setBooking] = useState<{ booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string } | null>(null);
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState("");
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [paymentSubmitted, setPaymentSubmitted] = useState(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -83,6 +86,23 @@ export default function BookingForm() {
       return;
     }
     setBooking(data);
+    setSelectedPaymentMethodId(methods[0]?.id ?? "");
+    setPaymentSubmitted(false);
+  }
+
+  async function submitPayment() {
+    if (!supabase || !booking || !selectedPaymentMethodId) return;
+    setPaymentSubmitting(true);
+    setError("");
+    const { data, error: invokeError } = await supabase.functions.invoke("submit-payment", {
+      body: { booking_code: booking.booking_code, payment_method_id: selectedPaymentMethodId },
+    });
+    setPaymentSubmitting(false);
+    if (invokeError || data?.error) {
+      setError(data?.error ?? "Не удалось отправить отметку об оплате.");
+      return;
+    }
+    setPaymentSubmitted(true);
   }
 
   return (
@@ -128,12 +148,22 @@ export default function BookingForm() {
         <p>Предоплата 50%: <b>{Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽</b></p>
         <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
         <p>Для оплаты и подтверждения бронирования свяжитесь с администратором клуба и назовите код заявки.</p>
-        {methods.map((method) => <div className="payment-instruction" key={method.id}>
-          <b>{method.title}</b>
-          {method.instructions && <p>{method.instructions}</p>}
-          {method.payment_url && <a href={method.payment_url} target="_blank" rel="noreferrer">Перейти к оплате ↗</a>}
-          {method.requisites && <p>{method.requisites}</p>}
-        </div>)}
+        {methods.length > 0 && !paymentSubmitted && <div className="payment-choices">
+          <p><b>Выберите способ предоплаты</b></p>
+          {methods.map((method) => <label className="payment-instruction" key={method.id}>
+            <span><input type="radio" name="payment_method" checked={selectedPaymentMethodId === method.id} onChange={() => setSelectedPaymentMethodId(method.id)} /> <b>{method.title}</b></span>
+            {method.instructions && <p>{method.instructions}</p>}
+            {method.payment_url && <a href={method.payment_url} target="_blank" rel="noreferrer">Перейти к оплате ↗</a>}
+            {method.requisites && <p>{method.requisites}</p>}
+          </label>)}
+          <button type="button" className="gold-button form-submit" onClick={submitPayment} disabled={!selectedPaymentMethodId || paymentSubmitting}>
+            {paymentSubmitting ? "Отправка..." : "Я оплатил — отправить на проверку"} <span>↗</span>
+          </button>
+          <p className="form-hint">Эта кнопка только передаёт администратору заявку на проверку. Бронь подтвердится после фактической проверки поступления денег.</p>
+        </div>}
+        {paymentSubmitted && <p className="payment-pending">Заявка на проверку оплаты отправлена. Бронь ожидает подтверждения администратора.</p>}
+        {methods.length === 0 && <p className="form-hint">Способы оплаты пока не настроены. Свяжитесь с администратором, назвав код брони.</p>}
+        {error && <p className="form-alert" role="alert">{error}</p>}
       </section>}
     </div>
   );
