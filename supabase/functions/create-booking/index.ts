@@ -151,9 +151,10 @@ Deno.serve(async (req) => {
   const ownerId = Deno.env.get("OWNER_TELEGRAM_ID");
   if (botToken && ownerId) {
     try {
-      const [{data:room},{data:timezoneRow}] = await Promise.all([
+      const [{data:room},{data:timezoneRow},{data:bookingServices}] = await Promise.all([
         supabase.from("rooms").select("name").eq("id",roomId).maybeSingle(),
         supabase.from("club_settings").select("value").eq("key","timezone").maybeSingle(),
+        supabase.from("booking_services").select("service_name,quantity,line_total").eq("booking_id",booking.booking_id),
       ]);
       const timezone = String(timezoneRow?.value?.timezone ?? "Europe/Moscow");
       const when = start.toLocaleString("ru-RU",{timeZone:timezone});
@@ -165,8 +166,12 @@ Deno.serve(async (req) => {
         `Телефон: ${phone.trim()}`,
         `Начало: ${when}`,
         `Длительность: ${duration} мин.`,
+        ...(bookingServices?.length ? ["Услуги:", ...bookingServices.map((item: any) => `• ${item.service_name} × ${item.quantity} — ${item.line_total} ₽`)] : []),
+        ...(promoCode ? [`Промокод: ${promoCode} · скидка ${booking.discount_total ?? 0} ₽`] : []),
         `Итого: ${booking.total_amount} ₽`,
         `Предоплата 50%: ${booking.deposit_amount} ₽`,
+        `Остаток на месте: ${Number(booking.total_amount) - Number(booking.deposit_amount)} ₽`,
+        `Комментарий: ${String(payload.customer_note ?? "").trim() || "—"}`,
         "Статус: ожидает предоплаты.",
       ].filter(Boolean).join("\n");
       const notification = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`,{
@@ -177,6 +182,7 @@ Deno.serve(async (req) => {
           text:message,
           reply_markup:{inline_keyboard:[[{text:"Открыть панель управления",url:"https://t.me/Crowbiladmbot"}]]},
         }),
+        signal: AbortSignal.timeout(5000),
       });
       if(!notification.ok) console.error("Booking notification failed",notification.status);
     } catch (notifyError) {
