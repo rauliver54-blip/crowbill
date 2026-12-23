@@ -25,4 +25,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - run: deno check supabase/functions/create-booking/index.ts
+      - run: deno check supabase/functions/availability/index.ts
+      - run: deno check supabase/functions/submit-payment/index.ts
       - run: deno check supabase/functions/telegram-admin/index.ts
