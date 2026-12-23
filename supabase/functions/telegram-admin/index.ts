@@ -509,7 +509,7 @@ Deno.serve(async (req) => {
           const zone=String(tz?.value?.timezone??"Europe/Moscow");
           const when=new Date(b.starts_at).toLocaleString("ru-RU",{timeZone:zone});
           const servicesText=(serviceRows??[]).map((x:any)=>`${escapeHtml(x.service_name)} × ${x.quantity} — ${x.line_total} ₽`).join("\n")||"Нет";
-          const paymentsText=(paymentRows??[]).map((x:any)=>`${escapeHtml(x.status)} — ${x.amount} ₽`).join("\n")||"Нет";
+          const paymentsText=(paymentRows??[]).map((x:any)=>`${paymentStatusLabel(x.status)} — ${x.amount} ₽ · ${new Date(x.created_at).toLocaleString("ru-RU",{timeZone:zone})}`).join("\n")||"Нет";
           const details=[
             `<b>Бронь ${escapeHtml(b.public_code)}</b>`,
             `Зал: ${escapeHtml(room?.name??"не найден")}`,
