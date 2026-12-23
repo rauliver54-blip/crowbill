@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
   } else if (text.startsWith("/hours_set ")) {
     const parts = text.slice(11).split("|").map((v: string) => v.trim());
     const weekday = Number(parts[0]);
-    const timePattern = /^(?:[01]\\d|2[0-3]):[0-5]\\d$/;
+    const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
     if (parts.length !== 3 || !Number.isInteger(weekday) || weekday < 1 || weekday > 7 ||
         !timePattern.test(parts[1]) || !timePattern.test(parts[2]) || parts[2] <= parts[1]) {
       await send(chatId, "Формат: /hours_set ДЕНЬ | ЧЧ:ММ | ЧЧ:ММ\nПример: /hours_set 1 | 10:00 | 23:00\nДни: 1=Пн ... 7=Вс. Время закрытия должно быть позже времени открытия в тот же день.");
