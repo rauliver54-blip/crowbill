@@ -64,7 +64,6 @@ create table public.bookings (
   status public.booking_status not null default 'pending_payment',
   room_price numeric(10,2) not null check (room_price >= 0),
   services_total numeric(10,2) not null default 0 check (services_total >= 0),
-  discount_total numeric(10,2) not null default 0 check (discount_total >= 0),
   total_amount numeric(10,2) not null check (total_amount >= 0),
   deposit_amount numeric(10,2) not null check (deposit_amount >= 0),
   remaining_amount numeric(10,2) not null check (remaining_amount >= 0),
@@ -115,20 +114,6 @@ create table public.payments (
   admin_comment text not null default '',
   idempotency_key text unique,
   created_at timestamptz not null default now()
-);
-
-create table public.promo_codes (
-  id uuid primary key default gen_random_uuid(),
-  code text not null unique,
-  discount_type text not null check (discount_type in ('percent', 'fixed')),
-  discount_value numeric(10,2) not null check (discount_value > 0),
-  starts_at timestamptz,
-  ends_at timestamptz,
-  max_uses integer check (max_uses is null or max_uses > 0),
-  uses_count integer not null default 0 check (uses_count >= 0),
-  is_active boolean not null default false,
-  created_at timestamptz not null default now(),
-  check (ends_at is null or starts_at is null or ends_at > starts_at)
 );
 
 create table public.site_content (
@@ -190,7 +175,6 @@ alter table public.payment_methods enable row level security;
 alter table public.bookings enable row level security;
 alter table public.booking_services enable row level security;
 alter table public.payments enable row level security;
-alter table public.promo_codes enable row level security;
 alter table public.site_content enable row level security;
 alter table public.admin_users enable row level security;
 alter table public.club_settings enable row level security;
@@ -209,22 +193,17 @@ create policy "Public can view active payment methods" on public.payment_methods
 for select to anon, authenticated using (is_active = true);
 create policy "Public can view site content" on public.site_content
 for select to anon, authenticated using (true);
-create policy "Public can view active promo codes" on public.promo_codes
-for select to anon, authenticated using (
-  is_active = true
-  and (starts_at is null or starts_at <= now())
-  and (ends_at is null or ends_at > now())
-);
+
 
 -- All mutations and private customer/payment records must go through trusted
 -- Edge Functions using the service role after validating the request/admin.
 revoke all on public.bookings, public.booking_services, public.payments,
   public.admin_users, public.club_settings from anon, authenticated;
 revoke insert, update, delete on public.rooms, public.services, public.room_services,
-  public.payment_methods, public.promo_codes, public.site_content from anon, authenticated;
+  public.payment_methods, public.site_content from anon, authenticated;
 
 grant select on public.rooms, public.services, public.room_services,
-  public.payment_methods, public.site_content, public.promo_codes to anon, authenticated;
+  public.payment_methods, public.site_content to anon, authenticated;
 
 comment on table public.rooms is 'Each room is booked as one indivisible resource and contains exactly one billiard table.';
 comment on table public.admin_users is 'Allowlisted Telegram user IDs; manage only from trusted backend.';
