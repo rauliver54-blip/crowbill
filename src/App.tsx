@@ -93,7 +93,8 @@ export default function App() {
                 <div className="room-info">
                   <div>
                     <h3>{room.name}</h3>
-                    <p>{room.description || `До ${room.capacity} гостей · ${Number(room.hourly_rate).toLocaleString("ru-RU")} ₽/час`}</p>
+                    <p>{room.description || `Зал для игры и отдыха`}</p>
+                    <small>До {room.capacity} гостей · {Number(room.hourly_rate).toLocaleString("ru-RU")} ₽/час</small>
                   </div>
                   <ArrowUpRight size={19} />
                 </div>
