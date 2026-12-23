@@ -33,6 +33,7 @@ declare
   v_end timestamptz;
   v_now timestamptz := now();
   v_hour integer;
+  v_has_hours boolean := false;
 begin
   if p_room_id is null or p_local_date is null then
     raise exception 'Room and date are required' using errcode = '22023';
@@ -54,6 +55,7 @@ begin
   select * into v_hours
     from public.opening_hours
    where weekday = extract(isodow from p_local_date)::smallint;
+  v_has_hours := found;
 
   perform public.expire_unpaid_booking_holds();
 
@@ -62,7 +64,7 @@ begin
     v_end := v_start + interval '1 hour';
     hour_number := v_hour;
 
-    if not found or v_hours.is_closed or v_hours.opens_at is null
+    if not v_has_hours or v_hours.is_closed or v_hours.opens_at is null
        or v_start < ((p_local_date + v_hours.opens_at) at time zone v_timezone)
        or v_end > ((p_local_date + v_hours.closes_at) at time zone v_timezone) then
       status := 'outside_hours';
