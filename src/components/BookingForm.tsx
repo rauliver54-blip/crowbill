@@ -18,11 +18,10 @@ export default function BookingForm() {
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
-  const [promoCode, setPromoCode] = useState("");
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [booking, setBooking] = useState<{ booking_code: string; total_amount: number; deposit_amount: number; discount_total: number; hold_expires_at: string } | null>(null);
+  const [booking, setBooking] = useState<{ booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string } | null>(null);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState("");
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [paymentSubmitted, setPaymentSubmitted] = useState(false);
@@ -116,7 +115,6 @@ export default function BookingForm() {
         customer_name: customerName.trim(),
         customer_phone: phone.trim(),
         customer_note: note.trim(),
-        promo_code: promoCode.trim(),
         services: selectedServices.map((service_id) => ({ service_id, quantity: 1 })),
       },
     });
@@ -180,7 +178,6 @@ export default function BookingForm() {
           <label>Ваше имя<input value={customerName} onChange={(e) => setCustomerName(e.target.value)} maxLength={120} autoComplete="name" required /></label>
           <label>Телефон<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} autoComplete="tel" required /></label>
         </div>
-        <label>Промокод <span className="optional">(необязательно)</span><input value={promoCode} onChange={(e) => setPromoCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24))} maxLength={24} autoCapitalize="characters" placeholder="Введите промокод" /></label>
         <label>Комментарий <span className="optional">(необязательно)</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} /></label>
         <div className="estimate"><span>Предварительная стоимость</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong><span>Предоплата 50%: {(estimate * 0.5).toLocaleString("ru-RU")} ₽</span></div>
         {error && <p className="form-alert" role="alert">{error}</p>}
@@ -191,7 +188,6 @@ export default function BookingForm() {
       {booking && <section className="booking-success" aria-live="polite">
         <p className="eyebrow">ЗАЯВКА СОЗДАНА</p>
         <h3>Бронь {booking.booking_code}</h3>
-        {booking.discount_total > 0 && <p>Скидка по промокоду: <b>−{Number(booking.discount_total).toLocaleString("ru-RU")} ₽</b></p>}
         <p>Итого: <b>{Number(booking.total_amount).toLocaleString("ru-RU")} ₽</b></p>
         <p>Предоплата 50%: <b>{Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽</b></p>
         <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
