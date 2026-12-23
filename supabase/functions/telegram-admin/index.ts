@@ -1,0 +1,125 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
+const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET")!;
+const ownerTelegramId = Deno.env.get("OWNER_TELEGRAM_ID")!;
+
+const db = createClient(supabaseUrl, serviceRoleKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+async function telegram(method: string, body: Record<string, unknown>) {
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) console.error("Telegram API error", method, response.status);
+  return response;
+}
+
+async function send(chatId: number, text: string) {
+  return telegram("sendMessage", {
+    chat_id: chatId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (!botToken || !webhookSecret || !ownerTelegramId || !supabaseUrl || !serviceRoleKey) {
+    console.error("Telegram bot secrets are not configured");
+    return new Response("Not configured", { status: 500 });
+  }
+
+  if (req.headers.get("x-telegram-bot-api-secret-token") !== webhookSecret) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
+  let update: any;
+  try {
+    update = await req.json();
+  } catch {
+    return new Response("Bad request", { status: 400 });
+  }
+
+  const message = update?.message;
+  const fromId = message?.from?.id;
+  const chatId = message?.chat?.id;
+  const text = typeof message?.text === "string" ? message.text.trim() : "";
+  if (!fromId || !chatId || !text) return new Response("ok");
+
+  // The owner ID is provisioned from a server secret; no public self-registration.
+  if (String(fromId) === ownerTelegramId) {
+    await db.from("admin_users").upsert({
+      telegram_user_id: fromId,
+      display_name: [message.from.first_name, message.from.last_name].filter(Boolean).join(" "),
+      is_active: true,
+    }, { onConflict: "telegram_user_id" });
+  }
+
+  const { data: admin } = await db.from("admin_users")
+    .select("telegram_user_id")
+    .eq("telegram_user_id", fromId)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (!admin) {
+    await send(chatId, "Доступ закрыт. Этот аккаунт не добавлен в список администраторов.");
+    return new Response("ok");
+  }
+
+  if (text === "/start" || text === "/help") {
+    await send(chatId,
+      "<b>CROWN BILLIARDS — управление</b>\n\n" +
+      "/bookings — ближайшие бронирования\n" +
+      "/rooms — список залов\n" +
+      "/help — помощь\n\n" +
+      "Команды изменения данных будут включаться после настройки соответствующих сценариев."
+    );
+  } else if (text === "/rooms") {
+    const { data, error } = await db.from("rooms")
+      .select("name, capacity, hourly_rate, is_active")
+      .order("sort_order");
+    if (error) {
+      await send(chatId, "Не удалось загрузить залы.");
+    } else if (!data?.length) {
+      await send(chatId, "Залы ещё не добавлены. Добавьте их после настройки панели управления.");
+    } else {
+      const lines = data.map((room) =>
+        `${room.is_active ? "🟢" : "⚪"} <b>${escapeHtml(room.name)}</b>\nВместимость: ${room.capacity}\nЦена/час: ${room.hourly_rate} ₽`
+      );
+      await send(chatId, lines.join("\n\n"));
+    }
+  } else if (text === "/bookings") {
+    const { data, error } = await db.from("bookings")
+      .select("public_code, customer_name, customer_phone, starts_at, duration_minutes, status, deposit_amount")
+      .in("status", ["pending_payment", "awaiting_manual_review", "confirmed"])
+      .gte("starts_at", new Date().toISOString())
+      .order("starts_at")
+      .limit(10);
+    if (error) {
+      await send(chatId, "Не удалось загрузить бронирования.");
+    } else if (!data?.length) {
+      await send(chatId, "Ближайших активных бронирований нет.");
+    } else {
+      const lines = data.map((b) =>
+        `<b>${escapeHtml(b.public_code)}</b> — ${escapeHtml(b.customer_name)}\n${new Date(b.starts_at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })}, ${b.duration_minutes} мин.\nТелефон: ${escapeHtml(b.customer_phone)}\nСтатус: ${b.status}\nПредоплата: ${b.deposit_amount} ₽`
+      );
+      await send(chatId, lines.join("\n\n"));
+    }
+  } else {
+    await send(chatId, "Команда не распознана. Используйте /help.");
+  }
+
+  return new Response("ok");
+});
+
+function escapeHtml(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
