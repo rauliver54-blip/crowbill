@@ -197,7 +197,7 @@ async function promptSiteText(chatId:number,userId:number,key:string){
     entity_id:null,field_name:key,step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 010.");return;}
-  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте текст ответом на это сообщение. Для адреса и телефона «-» очистит поле. Для фотографий отправьте само изображение (фото или файл), «-» сбросит его.`,{force_reply:true,selective:true});
+  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте ответом на это сообщение. Для адреса и телефона — текст, «-» очистит поле. Для фотографии — само изображение (фото или файл), до 10 МБ; «-» сбросит фото.`,{force_reply:true,selective:true});
   try {const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);} catch {await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
 }
 
@@ -209,7 +209,7 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
     field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть форму. Примените миграцию 010.");return;}
-  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\nОтправьте значение одним сообщением. Для необязательного поля отправьте «-».`,{force_reply:true,selective:true});
+  const instruction=field.kind==="image"?"Отправьте само изображение ответом на это сообщение (фото или файл), до 10 МБ. «-» — оставить без фотографии.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-».";\n  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${instruction}`,{force_reply:true,selective:true});
   try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
