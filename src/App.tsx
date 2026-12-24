@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Crown, MapPin, ShieldCheck, Phone } from "lucide-react";
+import { ArrowUpRight, Crown, MapPin, ShieldCheck, Phone, X, ChevronLeft, ChevronRight } from "lucide-react";
 import BookingForm from "./components/BookingForm";
 import { supabase } from "./lib/supabase";
 
@@ -10,6 +10,7 @@ type RoomCard = {
   capacity: number;
   hourly_rate: number;
   image_url: string | null;
+  photos: string[] | null;
 };
 
 type SiteText = Record<string, string>;
@@ -17,13 +18,15 @@ type SiteText = Record<string, string>;
 export default function App() {
   const [rooms, setRooms] = useState<RoomCard[]>([]);
   const [siteText, setSiteText] = useState<SiteText>({});
+  const [openedRoom, setOpenedRoom] = useState<RoomCard | null>(null);
+  const [photoIndex, setPhotoIndex] = useState(0);
 
   useEffect(() => {
     if (!supabase) return;
     let alive = true;
     Promise.all([
       supabase.from("rooms")
-        .select("id,name,description,capacity,hourly_rate,image_url")
+        .select("id,name,description,capacity,hourly_rate,image_url,photos")
         .eq("is_active", true)
         .order("sort_order"),
       supabase.from("site_content").select("key,value"),
@@ -33,7 +36,7 @@ export default function App() {
       if (!textResult.error) {
         const values: SiteText = {};
         for (const row of textResult.data ?? []) {
-          if (typeof row.value?.text === "string") values[row.key] = row.value.text;
+          if (typeof row.value?.text === "string") values[row.key] = row.value.text.replaceAll("\\n", "\n");
         }
         setSiteText(values);
       }
@@ -45,6 +48,8 @@ export default function App() {
   const heroCopy = siteText.hero_copy || "Пространство, где встречаются мастерство, атмосфера и безупречный сервис.";
   const aboutCopy = siteText.about_copy || "Премиальная атмосфера, продуманные детали и пространство для тех, кто ценит качество отдыха.";
   const address = siteText.address ?? "Адрес клуба будет добавлен";
+  const displayText = (value: string) => value.replaceAll("\\n", "\n");
+  const roomPhotos = openedRoom ? [openedRoom.image_url, ...(openedRoom.photos ?? [])].filter((url): url is string => Boolean(url)) : [];
   const imageStyle = (url?: string) => {
     if (!url) return undefined;
     try {
@@ -78,11 +83,11 @@ export default function App() {
       <section className="hero" style={siteText.hero_image_url ? imageStyle(siteText.hero_image_url) : undefined}>
         <div className="hero-shade" />
         <div className="hero-content">
-          <p className="eyebrow"><span /> {heroEyebrow}</p>
+          <p className="eyebrow"><span /> {displayText(heroEyebrow)}</p>
           {siteText.hero_title
-            ? <h1 className="custom-hero-title">{siteText.hero_title}</h1>
+            ? <h1 className="custom-hero-title">{displayText(siteText.hero_title)}</h1>
             : <h1>ИСКУССТВО<br /><em>ТОЧНОГО</em> УДАРА</h1>}
-          <p className="hero-copy">{heroCopy}</p>
+          <p className="hero-copy">{displayText(heroCopy)}</p>
           <a className="gold-button" href="#booking">Выбрать зал <ArrowUpRight size={17} /></a>
         </div>
         <div className="hero-foot"><span>01 / 06</span><span>ИГРА НАЧИНАЕТСЯ ЗДЕСЬ</span><span>SCROLL TO EXPLORE ↓</span></div>
@@ -97,9 +102,10 @@ export default function App() {
           <div className="room-grid">
             {rooms.map((room, index) => (
               <article className="room-card" key={room.id}>
+                <button type="button" className="room-card-open" onClick={() => { setOpenedRoom(room); setPhotoIndex(0); }} aria-label={"Подробнее о зале " + room.name}>
                 <div
                   className="room-image"
-                  style={imageStyle(room.image_url || galleryImages[index % galleryImages.length])}
+                  style={imageStyle(room.image_url || room.photos?.[0] || galleryImages[index % galleryImages.length])}
                 >
                   <span className="room-tag">CROWN · {String(index + 1).padStart(2, "0")}</span>
                   <span className="room-number">{String(index + 1).padStart(2, "0")}</span>
@@ -110,8 +116,9 @@ export default function App() {
                     <p>{room.description || `Зал для игры и отдыха`}</p>
                     <small>До {room.capacity} гостей · {Number(room.hourly_rate).toLocaleString("ru-RU")} ₽/час</small>
                   </div>
-                  <ArrowUpRight size={19} />
+                  <span className="room-more">Подробнее <ArrowUpRight size={17} /></span>
                 </div>
+                </button>
               </article>
             ))}
           </div>
@@ -130,13 +137,30 @@ export default function App() {
 
       <section className="section about-section" id="about">
         <div className="about-symbol"><Crown size={54} strokeWidth={1} /></div>
-        <div className="about-copy-wrap"><p className="eyebrow">CROWN BILLIARDS</p>{siteText.about_title ? <h2 className="custom-about-title">{siteText.about_title}</h2> : <h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2>}<p className="about-copy">{aboutCopy}</p></div>
+        <div className="about-copy-wrap"><p className="eyebrow">CROWN BILLIARDS</p>{siteText.about_title ? <h2 className="custom-about-title">{displayText(siteText.about_title)}</h2> : <h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2>}<p className="about-copy">{displayText(aboutCopy)}</p></div>
         <div className="about-photo" style={imageStyle(siteText.about_image_url || galleryImages[0])} /><div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
       </section>
 
+      {openedRoom && <div className="room-modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setOpenedRoom(null); }}>
+        <section className="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
+          <button type="button" className="room-modal-close" onClick={() => setOpenedRoom(null)} aria-label="Закрыть"><X /></button>
+          <div className="room-modal-gallery">
+            {roomPhotos.length > 0 ? <img src={roomPhotos[Math.min(photoIndex, roomPhotos.length - 1)]} alt={"Фотография зала " + openedRoom.name} /> : <div className="room-modal-empty" style={imageStyle(galleryImages[0])} /> }
+            {roomPhotos.length > 1 && <><button type="button" className="room-photo-prev" onClick={() => setPhotoIndex((i) => (i - 1 + roomPhotos.length) % roomPhotos.length)} aria-label="Предыдущее фото"><ChevronLeft /></button><button type="button" className="room-photo-next" onClick={() => setPhotoIndex((i) => (i + 1) % roomPhotos.length)} aria-label="Следующее фото"><ChevronRight /></button><span className="room-photo-count">{photoIndex + 1} / {roomPhotos.length}</span></>}
+          </div>
+          <div className="room-modal-content">
+            <p className="eyebrow">CROWN BILLIARDS · ЗАЛ</p>
+            <h2 id="room-modal-title">{displayText(openedRoom.name)}</h2>
+            <p className="room-modal-description">{displayText(openedRoom.description || "Описание этого зала скоро появится.")}</p>
+            <div className="room-modal-facts"><span>Вместимость <b>до {openedRoom.capacity} гостей</b></span><span>Стоимость <b>{Number(openedRoom.hourly_rate).toLocaleString("ru-RU")} ₽ / час</b></span></div>
+            {roomPhotos.length > 1 && <div className="room-photo-thumbs">{roomPhotos.map((url, index) => <button type="button" key={url + index} className={photoIndex === index ? "active" : ""} onClick={() => setPhotoIndex(index)}><img src={url} alt={"Миниатюра " + (index + 1)} /></button>)}</div>}
+            <a className="gold-button room-modal-book" href="#booking" onClick={() => { setOpenedRoom(null); window.setTimeout(() => document.getElementById("booking")?.scrollIntoView({ behavior: "smooth" }), 0); }}>Забронировать этот зал <ArrowUpRight size={17} /></a>
+          </div>
+        </section>
+      </div>}
       <footer id="contacts">
         <a className="brand" href="#"><span className="brand-mark"><Crown size={17} /></span><span>CROWN <i>BILLIARDS</i></span></a>
-        {address && <span><MapPin size={14} /> {address}</span>}
+        {address && <span><MapPin size={14} /> {displayText(address)}</span>}
         {siteText.phone && <span><Phone size={14} /> {siteText.phone}</span>}
         <small>© CROWN BILLIARDS</small>
       </footer>
