@@ -268,12 +268,12 @@ async function showSupportInbox(chatId:number,messageId:number){
 async function showSupportConversation(chatId:number,messageId:number,id:string){
   const [{data:conversation,error},{data:messages}] = await Promise.all([
     db.from("support_conversations").select("id,status,created_at").eq("id",id).maybeSingle(),
-    db.from("support_messages").select("sender,body,created_at").eq("conversation_id",id).order("created_at",{ascending:false}).limit(18)
+    db.from("support_messages").select("sender,body,created_at").eq("conversation_id",id).order("created_at",{ascending:false}).limit(10)
   ]);
   if(error||!conversation){await editMessage(chatId,messageId,"Диалог не найден.",[[{text:"← Входящие",callback_data:"support:list"}]]);return;}
   const history=(messages??[]).reverse().map((m:any)=>{
     const stamp=new Date(m.created_at).toLocaleString("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-    return `<b>${m.sender==="admin"?"Администратор":"Клиент"} · ${stamp}</b>\n${escapeHtml(String(m.body)).slice(0,1800)}`;
+    return `<b>${m.sender==="admin"?"Администратор":"Клиент"} · ${stamp}</b>\n${escapeHtml(String(m.body)).slice(0,300)}`;
   }).join("\n\n");
   const keyboard:any[][]=[];
   if(conversation.status==="open") keyboard.push([{text:"↩ Ответить клиенту",callback_data:`support:reply:${id}`},{text:"Закрыть диалог",callback_data:`support:close:${id}`}]);
@@ -397,7 +397,7 @@ Deno.serve(async (req) => {
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
     if(supportSession && supportSession.prompt_message_id===message.reply_to_message.message_id){
       const reply=text.trim();
-      if(!reply||reply.length>2000){await send(chatId,"Ответ должен содержать от 1 до 2000 символов. Повторите ответом на запрос.",{force_reply:true,selective:true});return new Response("ok");}
+      if(!reply||reply.length>2000){const retry=await send(chatId,"Ответ должен содержать от 1 до 2000 символов. Отправьте текст ответом на это сообщение.",{force_reply:true,selective:true});try{const result=await retry.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id))await db.from("support_admin_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",fromId);}catch{}return new Response("ok");}
       const {data:conversation}=await db.from("support_conversations").select("status").eq("id",supportSession.conversation_id).maybeSingle();
       if(!conversation||conversation.status!=="open"){await db.from("support_admin_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Этот диалог уже закрыт.");return new Response("ok");}
       const {error:insertError}=await db.from("support_messages").insert({conversation_id:supportSession.conversation_id,sender:"admin",body:reply});
