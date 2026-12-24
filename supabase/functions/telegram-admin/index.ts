@@ -832,6 +832,7 @@ Deno.serve(async (req) => {
     inline_keyboard:[
       [{text:"Свободное время",callback_data:"av:rooms"}],
       [{text:"Бронирования",callback_data:"menu:bookings"}],
+      [{text:"Поддержка",callback_data:"menu:support"}],
       [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
       [{text:"Способы оплаты",callback_data:"menu:payments"}],
       [{text:"Тексты сайта",callback_data:"menu:content"}],
