@@ -29,4 +29,5 @@ jobs:
       - run: deno check supabase/functions/availability/index.ts
       - run: deno check supabase/functions/submit-payment/index.ts
       - run: deno check supabase/functions/telegram-admin/index.ts
+      - run: deno check supabase/functions/support-chat/index.ts
       - run: deno check supabase/functions/booking-reminders/index.ts
