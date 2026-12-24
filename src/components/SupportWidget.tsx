@@ -79,7 +79,7 @@ export default function SupportWidget() {
       setNotice(data?.error || "Не удалось отправить сообщение. Попробуйте ещё раз.");
       return;
     }
-    setMessages((current) => [...current, { id: data.id, sender: "visitor", body, created_at: data.created_at }].slice(-100));
+    setMessages((current) => [...current, { id: data.id, sender: "visitor" as const, body, created_at: data.created_at }].slice(-100));
     setDraft("");
   }
 
