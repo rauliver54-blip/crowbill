@@ -351,7 +351,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
   min-height:58px;padding:0 22px;border:1px solid rgba(231,205,145,.48);
   border-radius:999px;color:#171b16;background:linear-gradient(135deg,#e4c987,#b89450);
   box-shadow:0 12px 34px #0007,inset 0 1px 0 #fff9;
-  font:700 13px inherit;letter-spacing:.02em;cursor:pointer;
+  font-family:inherit;font-size:13px;font-weight:700;letter-spacing:.02em;cursor:pointer;
   transition:transform .2s ease,box-shadow .2s ease,filter .2s ease
 }
 .support-launcher:hover{transform:translateY(-3px);box-shadow:0 17px 40px #0008;filter:brightness(1.05)}
@@ -386,7 +386,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 .support-closed p{margin:0 0 12px;color:#d6d9d2;font-size:12px}
 .support-closed button{padding:10px 15px;border:1px solid #c8a96a88;border-radius:999px;color:#e6ca8c;background:#c8a96a16;font-size:11px;cursor:pointer}
 .support-compose{display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:9px;padding:12px;border-top:1px solid #ffffff13;background:#080f0b66}
-.support-compose textarea{width:100%;min-width:0;resize:none;box-sizing:border-box;padding:12px 13px;border:1px solid #ffffff20;border-radius:15px;outline:none;color:#f4f1e9;background:#ffffff09;font:12px/1.5 inherit}
+.support-compose textarea{width:100%;min-width:0;resize:none;box-sizing:border-box;padding:12px 13px;border:1px solid #ffffff20;border-radius:15px;outline:none;color:#f4f1e9;background:#ffffff09;font-family:inherit;font-size:12px;line-height:1.5}
 .support-compose textarea::placeholder{color:#8e9a90}
 .support-compose textarea:focus{border-color:#c8a96a99;box-shadow:0 0 0 3px #c8a96a17}
 .support-compose>button{align-self:end;width:42px;height:42px;display:grid;place-items:center;border:0;border-radius:14px;color:#171b16;background:linear-gradient(145deg,#e4c987,#b89450);cursor:pointer}
