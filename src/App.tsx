@@ -99,7 +99,7 @@ export default function App() {
               <article className="room-card" key={room.id}>
                 <div
                   className="room-image"
-                  style={room.image_url ? { backgroundImage: `linear-gradient(0deg,#080c0966,#080c0922), url("${room.image_url}")` } : undefined}
+                  style={imageStyle(room.image_url || galleryImages[index % galleryImages.length])}
                 >
                   <span className="room-tag">CROWN · {String(index + 1).padStart(2, "0")}</span>
                   <span className="room-number">{String(index + 1).padStart(2, "0")}</span>
