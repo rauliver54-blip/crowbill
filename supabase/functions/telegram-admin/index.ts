@@ -30,6 +30,29 @@ async function send(chatId: number, text: string, replyMarkup?: Record<string, u
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
+async function uploadTelegramImage(message: any, folder: string): Promise<string> {
+  const photo = Array.isArray(message?.photo) && message.photo.length ? message.photo[message.photo.length - 1] : null;
+  const document = message?.document;
+  const file = photo ?? (document?.mime_type?.startsWith("image/") ? document : null);
+  if (!file?.file_id) throw new Error("Пришлите изображение как фото или файл.");
+  if (Number(file.file_size ?? 0) > 10 * 1024 * 1024) throw new Error("Размер изображения не должен превышать 10 МБ.");
+  const infoResponse = await telegram("getFile", { file_id: file.file_id });
+  const info = await infoResponse.json();
+  if (!info?.ok || !info.result?.file_path) throw new Error("Telegram не смог подготовить изображение.");
+  const download = await fetch(`https://api.telegram.org/file/bot${botToken}/${info.result.file_path}`);
+  if (!download.ok) throw new Error("Не удалось скачать изображение из Telegram.");
+  const contentType = download.headers.get("content-type") || document?.mime_type || "image/jpeg";
+  if (!["image/jpeg","image/png","image/webp","image/avif"].includes(contentType)) throw new Error("Поддерживаются JPEG, PNG, WEBP и AVIF.");
+  const bytes = new Uint8Array(await download.arrayBuffer());
+  if (bytes.byteLength > 10 * 1024 * 1024) throw new Error("Размер изображения не должен превышать 10 МБ.");
+  const bucket = "club-images";
+  await db.storage.createBucket(bucket, { public: true, fileSizeLimit: 10 * 1024 * 1024, allowedMimeTypes: ["image/jpeg","image/png","image/webp","image/avif"] });
+  const ext = contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : contentType === "image/avif" ? "avif" : "jpg";
+  const path = `${folder}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await db.storage.from(bucket).upload(path, bytes, { contentType, upsert: false, cacheControl: "31536000" });
+  if (error) throw new Error("Не удалось сохранить изображение в хранилище клуба.");
+  return db.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+}
 
 function bookingStatusLabel(status: unknown) {
   const labels: Record<string, string> = {
@@ -147,7 +170,7 @@ async function showAvailabilityGrid(chatId: number, messageId: number, roomId: s
 
 type WizardTable = "rooms" | "services" | "payment_methods";
 const wizardFields: Record<WizardTable, {key:string;label:string;kind:string}[]> = {
-  rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"},{key:"image_url",label:"Ссылка на фотографию (или «-»)",kind:"url"}],
+  rooms: [{key:"name",label:"Название зала",kind:"text"},{key:"capacity",label:"Вместимость (человек)",kind:"number"},{key:"hourly_rate",label:"Цена за час (₽)",kind:"money"},{key:"description",label:"Описание",kind:"text"},{key:"image_url",label:"Фотография зала",kind:"image"}],
   services: [{key:"name",label:"Название услуги",kind:"text"},{key:"price",label:"Цена (₽)",kind:"money"},{key:"unit",label:"Единица (например: шт., час)",kind:"text"},{key:"description",label:"Описание",kind:"text"}],
   payment_methods: [{key:"title",label:"Название способа оплаты",kind:"text"},{key:"instructions",label:"Инструкция для клиента",kind:"text"},{key:"payment_url",label:"Ссылка на оплату (или «-»)",kind:"url"},{key:"requisites",label:"Реквизиты (или «-»)",kind:"text"}],
 };
@@ -174,7 +197,7 @@ async function promptSiteText(chatId:number,userId:number,key:string){
     entity_id:null,field_name:key,step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 010.");return;}
-  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте новый текст ответом на это сообщение. Для адреса и телефона отправьте «-», чтобы очистить поле. Для фотографий «-» вернёт временное изображение по умолчанию.`,{force_reply:true,selective:true});
+  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте текст ответом на это сообщение. Для адреса и телефона «-» очистит поле. Для фотографий отправьте само изображение (фото или файл), «-» сбросит его.`,{force_reply:true,selective:true});
   try {const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);} catch {await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
 }
 
@@ -257,8 +280,9 @@ Deno.serve(async (req) => {
   const fromId = actor?.id;
   const chatId = message?.chat?.id;
   const text = typeof message?.text === "string" ? message.text.trim() : "";
+  const hasImage = (Array.isArray(message?.photo) && message.photo.length > 0) || (typeof message?.document?.mime_type === "string" && message.document.mime_type.startsWith("image/"));
   if (!Number.isSafeInteger(fromId) || !Number.isSafeInteger(chatId) ||
-      (!callback && !text) || actor?.is_bot) {
+      (!callback && !text && !hasImage) || actor?.is_bot) {
     return new Response("ok");
   }
 
@@ -300,22 +324,25 @@ Deno.serve(async (req) => {
     return new Response("ok");
   }
 
-  if (!callback && text && message?.reply_to_message?.from?.is_bot === true) {
+  if (!callback && (text || hasImage) && message?.reply_to_message?.from?.is_bot === true) {
     const {data:session}=await db.from("admin_wizard_sessions").select("*")
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
     if(session && session.prompt_message_id===message.reply_to_message.message_id) {
       if(session.entity_table==="site_content"){
         const key=String(session.field_name??"");
         const imageKeys=["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"];
-        const value=text==="-" && ["address","phone",...imageKeys].includes(key)?"":text;
         const isImageKey=imageKeys.includes(key);
-        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:isImageKey?1000:600;
-        if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone",...imageKeys].includes(key))||value.length>maxLength){
-          await sendWizardRetry(chatId,fromId,`Текст пустой или слишком длинный. Лимит для этого поля: ${maxLength} символов.`);
-          return new Response("ok");
-        }
+        const value=text==="-" && ["address","phone",...imageKeys].includes(key)?"":text;
+        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:600;
+        if(!siteTextFields.some(x=>x.key===key)){await sendWizardRetry(chatId,fromId,"Поле не найдено. Откройте редактор заново.");return new Response("ok");}
         let savedValue=value;
-        if(isImageKey && value){try{const imageUrl=new URL(value);if(!["https:","http:"].includes(imageUrl.protocol))throw new Error();savedValue=imageUrl.toString();}catch{await sendWizardRetry(chatId,fromId,"Для фотографии отправьте корректную прямую ссылку на изображение http(s), либо «-» для сброса.");return new Response("ok");}}
+        if(isImageKey && hasImage){
+          try { savedValue=await uploadTelegramImage(message,`site/${key}`); }
+          catch(error) { await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию."); return new Response("ok"); }
+        } else if(isImageKey && text!=="-"){
+          await sendWizardRetry(chatId,fromId,"Отправьте само изображение ответом на это сообщение (фото или файл), либо «-» для сброса.");return new Response("ok");
+        } else if(!value && !["address","phone",...imageKeys].includes(key)){await sendWizardRetry(chatId,fromId,"Текст не должен быть пустым.");return new Response("ok");}
+        else if(value.length>maxLength){await sendWizardRetry(chatId,fromId,`Текст слишком длинный. Лимит: ${maxLength} символов.`);return new Response("ok");}
         const {error}=await db.from("site_content").upsert({key,value:{text:savedValue},updated_at:new Date().toISOString()},{onConflict:"key"});
         await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
         await send(chatId,error?"Не удалось сохранить текст сайта.":"Текст сайта сохранён.",{inline_keyboard:[[{text:"← К текстам сайта",callback_data:"menu:content"}],[{text:"В меню",callback_data:"menu:home"}]]});
@@ -326,7 +353,11 @@ Deno.serve(async (req) => {
       if(!field){await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Форма устарела. Откройте раздел заново.");return new Response("ok");}
       const value=text.trim();
       let parsed:unknown=value;
-      if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
+      if(field.kind==="image") {
+        if(!hasImage){await sendWizardRetry(chatId,fromId,"Отправьте фотографию зала ответом на это сообщение — как фото или файл.");return new Response("ok");}
+        try { parsed=await uploadTelegramImage(message,`rooms/${session.entity_id ?? "new"}`); }
+        catch(error) { await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию."); return new Response("ok"); }
+      } else if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
       if(field.kind==="number"||field.kind==="money"){
         const n=Number(value.replace(",","."));
         if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)){
