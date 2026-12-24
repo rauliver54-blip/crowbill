@@ -315,7 +315,8 @@ Deno.serve(async (req) => {
           return new Response("ok");
         }
         let savedValue=value;
-        if(isImageKey && value){try{const imageUrl=new URL(value);if(!["https:","http:"].includes(imageUrl.protocol))throw new Error();savedValue=imageUrl.toString();}catch{await sendWizardRetry(chatId,fromId,"Для фотографии отправьте корректную прямую ссылку на изображение http(s), либо «-» для сброса.");return new Response("ok");}}\n        const {error}=await db.from("site_content").upsert({key,value:{text:savedValue},updated_at:new Date().toISOString()},{onConflict:"key"});
+        if(isImageKey && value){try{const imageUrl=new URL(value);if(!["https:","http:"].includes(imageUrl.protocol))throw new Error();savedValue=imageUrl.toString();}catch{await sendWizardRetry(chatId,fromId,"Для фотографии отправьте корректную прямую ссылку на изображение http(s), либо «-» для сброса.");return new Response("ok");}}
+        const {error}=await db.from("site_content").upsert({key,value:{text:savedValue},updated_at:new Date().toISOString()},{onConflict:"key"});
         await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
         await send(chatId,error?"Не удалось сохранить текст сайта.":"Текст сайта сохранён.",{inline_keyboard:[[{text:"← К текстам сайта",callback_data:"menu:content"}],[{text:"В меню",callback_data:"menu:home"}]]});
         return new Response("ok");
