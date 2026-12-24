@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Crown, MapPin, ShieldCheck, Phone, X, ChevronLeft, ChevronRight } from "lucide-react";
 import BookingForm from "./components/BookingForm";
+import SupportWidget from "./components/SupportWidget";
 import { supabase } from "./lib/supabase";
 
 type RoomCard = {
@@ -158,6 +159,7 @@ export default function App() {
           </div>
         </section>
       </div>}
+      <SupportWidget />
       <footer id="contacts">
         <a className="brand" href="#"><span className="brand-mark"><Crown size={17} /></span><span>CROWN <i>BILLIARDS</i></span></a>
         {address && <span><MapPin size={14} /> {displayText(address)}</span>}
