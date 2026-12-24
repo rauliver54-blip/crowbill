@@ -159,7 +159,7 @@ const siteTextFields = [
   {key:"about_title",label:"Заголовок раздела «О клубе»"},
   {key:"about_copy",label:"Текст раздела «О клубе»"},
   {key:"address",label:"Адрес клуба"},
-  {key:"phone",label:"Телефон клуба"}
+  {key:"phone",label:"Телефон клуба"},\n  {key:"hero_image_url",label:"Фотография главного экрана"},\n  {key:"about_image_url",label:"Фотография раздела «О клубе»"},\n  {key:"gallery_image_1",label:"Галерея — фотография 1"},\n  {key:"gallery_image_2",label:"Галерея — фотография 2"},\n  {key:"gallery_image_3",label:"Галерея — фотография 3"}
 ] as const;
 function siteTextLabel(key:string){return siteTextFields.find(x=>x.key===key)?.label ?? key;}
 async function promptSiteText(chatId:number,userId:number,key:string){
@@ -169,7 +169,7 @@ async function promptSiteText(chatId:number,userId:number,key:string){
     entity_id:null,field_name:key,step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 010.");return;}
-  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте новый текст ответом на это сообщение. Для адреса и телефона отправьте «-», чтобы очистить поле.`,{force_reply:true,selective:true});
+  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте новый текст ответом на это сообщение. Для адреса и телефона отправьте «-», чтобы очистить поле. Для фотографий «-» вернёт временное изображение по умолчанию.`,{force_reply:true,selective:true});
   try {const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);} catch {await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
 }
 
@@ -302,12 +302,12 @@ Deno.serve(async (req) => {
       if(session.entity_table==="site_content"){
         const key=String(session.field_name??"");
         const value=text==="-" && ["address","phone"].includes(key)?"":text;
-        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:600;
-        if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone"].includes(key))||value.length>maxLength){
+        const imageKeys=["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"];\n        const isImageKey=imageKeys.includes(key);\n        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:isImageKey?1000:600;
+        if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone",...imageKeys].includes(key))||value.length>maxLength){
           await sendWizardRetry(chatId,fromId,`Текст пустой или слишком длинный. Лимит для этого поля: ${maxLength} символов.`);
           return new Response("ok");
         }
-        const {error}=await db.from("site_content").upsert({key,value:{text:value},updated_at:new Date().toISOString()},{onConflict:"key"});
+        let savedValue=value;\n        if(isImageKey && value){try{const imageUrl=new URL(value);if(!["https:","http:"].includes(imageUrl.protocol))throw new Error();savedValue=imageUrl.toString();}catch{await sendWizardRetry(chatId,fromId,"Для фотографии отправьте корректную прямую ссылку на изображение http(s), либо «-» для сброса.");return new Response("ok");}}\n        const {error}=await db.from("site_content").upsert({key,value:{text:savedValue},updated_at:new Date().toISOString()},{onConflict:"key"});
         await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
         await send(chatId,error?"Не удалось сохранить текст сайта.":"Текст сайта сохранён.",{inline_keyboard:[[{text:"← К текстам сайта",callback_data:"menu:content"}],[{text:"В меню",callback_data:"menu:home"}]]});
         return new Response("ok");
