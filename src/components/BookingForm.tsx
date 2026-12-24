@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Crown, Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type Room = { id: string; name: string; capacity: number; hourly_rate: number; description: string };
 type Service = { id: string; name: string; price: number; unit: string };
 type PaymentMethod = { id: string; title: string; instructions: string; payment_url: string | null; requisites: string | null };
+type Booking = { booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string };
+
+const durations = [60, 90, 120, 150, 180, 240, 300, 360];
 
 export default function BookingForm() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [step, setStep] = useState(1);
   const [roomId, setRoomId] = useState("");
   const [date, setDate] = useState("");
   const [availableSlots, setAvailableSlots] = useState<{ starts_at: string; local_time: string }[]>([]);
@@ -21,7 +26,7 @@ export default function BookingForm() {
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [booking, setBooking] = useState<{ booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string } | null>(null);
+  const [booking, setBooking] = useState<Booking | null>(null);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState("");
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [paymentSubmitted, setPaymentSubmitted] = useState(false);
@@ -81,30 +86,34 @@ export default function BookingForm() {
   const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
   const estimate = roomCost + serviceCost;
   const clubDateParts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Moscow",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
+    timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
   }).formatToParts(new Date());
   const clubDate = Object.fromEntries(clubDateParts.map((part) => [part.type, part.value]));
   const minDate = `${clubDate.year}-${clubDate.month}-${clubDate.day}`;
+  const selectedSlot = availableSlots.find((slot) => slot.starts_at === selectedStartAt);
+
+  function continueStep() {
+    setError("");
+    if (step === 1 && !roomId) { setError("Сначала выберите зал."); return; }
+    if (step === 2) {
+      if (!date) { setError("Выберите дату посещения."); return; }
+      if (!selectedStartAt) { setError("Выберите свободное время."); return; }
+      const startsAt = new Date(selectedStartAt);
+      if (!Number.isFinite(startsAt.getTime()) || startsAt <= new Date()) { setError("Выберите доступное время в будущем."); return; }
+    }
+    setStep((current) => Math.min(3, current + 1));
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    setBooking(null);
-    if (!supabase) {
-      setError("Подключение Supabase ещё не настроено.");
-      return;
-    }
+    if (!supabase) { setError("Подключение Supabase ещё не настроено."); return; }
     if (!roomId || !date || !selectedStartAt || !customerName.trim() || !phone.trim()) {
-      setError("Заполните обязательные поля.");
-      return;
+      setError("Заполните обязательные поля."); return;
     }
     const startsAt = new Date(selectedStartAt);
     if (!Number.isFinite(startsAt.getTime()) || startsAt <= new Date()) {
-      setError("Выберите доступное время в будущем.");
-      return;
+      setStep(2); setError("Выбранное время уже недоступно. Выберите другое."); return;
     }
     setLoading(true);
     const { data, error: invokeError } = await supabase.functions.invoke("create-booking", {
@@ -143,48 +152,78 @@ export default function BookingForm() {
     setPaymentSubmitted(true);
   }
 
+  const formattedDate = date ? new Date(date + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "short" }) : "Не выбрана";
+
   return (
-    <div className="booking-form-wrap">
+    <div className="booking-form-wrap booking-wizard">
       {!supabase && <p className="form-alert">Для онлайн-бронирования необходимо подключить проект Supabase.</p>}
-      <form className="booking-form" onSubmit={submit}>
-        <label>Зал
-          <select value={roomId} onChange={(e) => setRoomId(e.target.value)} required>
-            <option value="">Выберите зал</option>
-            {rooms.map((room) => <option value={room.id} key={room.id}>{room.name} · до {room.capacity} гостей · {room.hourly_rate} ₽/час</option>)}
-          </select>
-        </label>
-        {selectedRoom?.description && <p className="form-hint">{selectedRoom.description}</p>}
-        <div className="form-row">
-          <label>Дата<input type="date" min={minDate} value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-          <label>Свободное время
-            <select value={selectedStartAt} onChange={(e) => setSelectedStartAt(e.target.value)} required disabled={!date || availabilityLoading || availableSlots.length === 0}>
-              <option value="">{availabilityLoading ? "Загружаем время..." : !date ? "Сначала выберите дату" : availableSlots.length ? "Выберите время" : "Свободного времени нет"}</option>
-              {availableSlots.map((slot) => <option value={slot.starts_at} key={slot.starts_at}>{slot.local_time}</option>)}
-            </select>
-          </label>
+      {!booking && <>
+        <div className="booking-progress" aria-label={`Шаг ${step} из 3`}>
+          {[{ n: 1, title: "Зал" }, { n: 2, title: "Время" }, { n: 3, title: "Контакты" }].map((item) => (
+            <div className={`booking-progress-step ${step === item.n ? "active" : ""} ${step > item.n ? "complete" : ""}`} key={item.n}>
+              <span>{step > item.n ? <Check size={15} /> : item.n}</span><small>{item.title}</small>
+            </div>
+          ))}
+          <div className="booking-progress-track"><i style={{ width: `${((step - 1) / 2) * 100}%` }} /></div>
         </div>
-        <label>Продолжительность
-          <select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
-            {[60, 90, 120, 150, 180, 240, 300, 360].map((minutes) => <option value={minutes} key={minutes}>{minutes / 60} ч.</option>)}
-          </select>
-        </label>
-        {services.length > 0 && <fieldset className="service-options"><legend>Дополнительные услуги</legend>
-          {services.map((service) => <label className="service-option" key={service.id}>
-            <span><input type="checkbox" checked={selectedServices.includes(service.id)} onChange={(e) => setSelectedServices((current) => e.target.checked ? [...current, service.id] : current.filter((id) => id !== service.id))} /> {service.name}</span>
-            <small>{service.price} ₽ / {service.unit}</small>
-          </label>)}
-        </fieldset>}
-        <div className="form-row">
-          <label>Ваше имя<input value={customerName} onChange={(e) => setCustomerName(e.target.value)} maxLength={120} autoComplete="name" required /></label>
-          <label>Телефон<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} autoComplete="tel" required /></label>
-        </div>
-        <label>Комментарий <span className="optional">(необязательно)</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} /></label>
-        <div className="estimate"><span>Предварительная стоимость</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong><span>Предоплата 50%: {(estimate * 0.5).toLocaleString("ru-RU")} ₽</span></div>
-        {error && <p className="form-alert" role="alert">{error}</p>}
-        {date && !availabilityLoading && availableSlots.length === 0 && <p className="form-hint">На выбранную дату нет доступного времени для этой продолжительности.</p>}
-        <button className="gold-button form-submit" disabled={loading || availabilityLoading || !selectedStartAt || !supabase}>{loading ? "Отправка..." : "Создать бронь"} <span>↗</span></button>
-        <p className="form-hint">Сумма на экране предварительная. Итоговую стоимость и предоплату рассчитывает сервер по действующим тарифам. Время будет удерживаться 10 минут после создания брони.</p>
-      </form>
+
+        <form className="booking-form" onSubmit={submit}>
+          {step === 1 && <section className="booking-step" aria-labelledby="booking-step-title">
+            <div className="booking-step-heading"><span>01 / ВЫБОР ПРОСТРАНСТВА</span><h3 id="booking-step-title">Какой зал выбираете?</h3><p>Выберите зал, который подходит для вашей встречи.</p></div>
+            {rooms.length === 0 ? <p className="form-hint">Загружаем доступные залы…</p> : <div className="booking-room-options">
+              {rooms.map((room, index) => <button type="button" key={room.id} className={`booking-room-choice ${roomId === room.id ? "selected" : ""}`} onClick={() => { setRoomId(room.id); setError(""); }}>
+                <span className="booking-room-index">CROWN · {String(index + 1).padStart(2, "0")}</span>
+                <span className="booking-room-name">{room.name}</span>
+                <span className="booking-room-meta"><span><Users size={14} /> До {room.capacity} гостей</span><b>{Number(room.hourly_rate).toLocaleString("ru-RU")} ₽ <small>/ час</small></b></span>
+                {room.description && <span className="booking-room-description">{room.description}</span>}
+                <span className="booking-room-check">{roomId === room.id ? <Check size={16} /> : null}</span>
+              </button>)}
+            </div>}
+          </section>}
+
+          {step === 2 && <section className="booking-step" aria-labelledby="booking-step-title">
+            <div className="booking-step-heading"><span>02 / ДАТА И ВРЕМЯ</span><h3 id="booking-step-title">Когда планируете игру?</h3><p>{selectedRoom?.name ?? "Выбранный зал"} · выберите дату и свободный интервал.</p></div>
+            <label className="booking-date-field"><span><CalendarDays size={16} /> Дата посещения</span><input type="date" min={minDate} value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+            <div className="booking-duration-block"><span className="booking-field-title"><Clock3 size={16} /> Продолжительность</span><div className="booking-duration-options">
+              {durations.map((minutes) => <button type="button" key={minutes} className={duration === minutes ? "selected" : ""} onClick={() => setDuration(minutes)}>{minutes < 120 ? `${minutes} мин` : `${minutes / 60} ч`}</button>)}
+            </div></div>
+            <div className="booking-slots-block"><span className="booking-field-title">Свободное время</span>
+              {!date ? <p className="booking-inline-note">Сначала выберите дату.</p> : availabilityLoading ? <p className="booking-inline-note">Проверяем доступность…</p> : availableSlots.length ? <div className="booking-time-options">
+                {availableSlots.map((slot) => <button type="button" key={slot.starts_at} className={selectedStartAt === slot.starts_at ? "selected" : ""} onClick={() => setSelectedStartAt(slot.starts_at)}>{slot.local_time}</button>)}
+              </div> : <p className="booking-inline-note">На эту дату нет свободного времени для выбранной продолжительности.</p>}
+            </div>
+          </section>}
+
+          {step === 3 && <section className="booking-step" aria-labelledby="booking-step-title">
+            <div className="booking-step-heading"><span>03 / ДЕТАЛИ БРОНИРОВАНИЯ</span><h3 id="booking-step-title">Осталось немного</h3><p>Добавьте услуги и оставьте контактные данные для подтверждения.</p></div>
+            {services.length > 0 && <fieldset className="service-options"><legend>Дополнительные услуги</legend>
+              {services.map((service) => <label className="service-option" key={service.id}>
+                <span><input type="checkbox" checked={selectedServices.includes(service.id)} onChange={(e) => setSelectedServices((current) => e.target.checked ? [...current, service.id] : current.filter((id) => id !== service.id))} /> {service.name}</span>
+                <small>{Number(service.price).toLocaleString("ru-RU")} ₽ / {service.unit}</small>
+              </label>)}
+            </fieldset>}
+            <div className="form-row">
+              <label>Ваше имя<input value={customerName} onChange={(e) => setCustomerName(e.target.value)} maxLength={120} autoComplete="name" required /></label>
+              <label>Телефон<input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} autoComplete="tel" required /></label>
+            </div>
+            <label>Комментарий <span className="optional">(необязательно)</span><textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} /></label>
+            <div className="booking-review">
+              <div><small>ЗАЛ</small><b>{selectedRoom?.name ?? "—"}</b></div>
+              <div><small>ДАТА И ВРЕМЯ</small><b>{formattedDate} · {selectedSlot?.local_time ?? "—"}</b></div>
+              <div><small>ПРОДОЛЖИТЕЛЬНОСТЬ</small><b>{duration / 60} ч.</b></div>
+            </div>
+            <div className="estimate"><span>Предварительная стоимость</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong><span>Предоплата 50%: {(estimate * 0.5).toLocaleString("ru-RU")} ₽</span></div>
+            <p className="form-hint">Итоговую стоимость и предоплату рассчитывает сервер по действующим тарифам. После создания заявки время удерживается 10 минут.</p>
+          </section>}
+
+          {error && <p className="form-alert" role="alert">{error}</p>}
+          <div className="booking-wizard-actions">
+            {step > 1 && <button type="button" className="booking-back" onClick={() => { setError(""); setStep((current) => current - 1); }}><ArrowLeft size={16} /> Назад</button>}
+            {step < 3 ? <button type="button" className="gold-button form-submit" onClick={continueStep} disabled={!supabase || (step === 1 && rooms.length === 0) || (step === 2 && (availabilityLoading || !selectedStartAt))}>Далее <ArrowRight size={17} /></button> : <button type="submit" className="gold-button form-submit" disabled={loading || !supabase}>{loading ? "Создаём заявку…" : "Отправить заявку"} <ArrowRight size={17} /></button>}
+          </div>
+        </form>
+      </>}
+
       {booking && <section className="booking-success" aria-live="polite">
         <p className="eyebrow">ЗАЯВКА СОЗДАНА</p>
         <h3>Бронь {booking.booking_code}</h3>
