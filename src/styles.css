@@ -25,3 +25,73 @@
  .about-section{grid-template-columns:1fr}
  .about-photo{height:250px}
 }
+
+
+/* Room detail and responsive layout hardening */
+.room-card-open{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.room-more{display:inline-flex;align-items:center;gap:8px;color:var(--gold);font-size:10px;white-space:nowrap}
+.room-card-open:focus-visible,.room-modal button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.room-modal-backdrop{position:fixed;inset:0;z-index:20;background:#050806eF;display:grid;place-items:center;padding:24px;overflow-y:auto}
+.room-modal{position:relative;width:min(980px,100%);max-height:min(88vh,900px);overflow:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);background:#121a15;border:1px solid #c8a96a66;box-shadow:0 24px 90px #000a}
+.room-modal-close{position:absolute;z-index:3;right:14px;top:14px;width:42px;height:42px;display:grid;place-items:center;border:1px solid #ffffff55;background:#101411cc;color:#fff;cursor:pointer}
+.room-modal-gallery{position:relative;min-height:480px;background:#0a100c;overflow:hidden}
+.room-modal-gallery>img,.room-modal-empty{width:100%;height:100%;min-height:480px;display:block;object-fit:cover;background-size:cover;background-position:center}
+.room-photo-prev,.room-photo-next{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border:1px solid #ffffff55;background:#101411bb;color:#fff;display:grid;place-items:center;cursor:pointer}
+.room-photo-prev{left:14px}.room-photo-next{right:14px}
+.room-photo-count{position:absolute;bottom:15px;right:16px;background:#101411cc;padding:7px 10px;color:#fff;font-size:11px}
+.room-modal-content{padding:clamp(24px,4vw,46px);min-width:0;display:flex;flex-direction:column;justify-content:center}
+.room-modal-content h2{font-size:clamp(30px,4vw,46px);line-height:1.08;margin:12px 0 16px;overflow-wrap:anywhere}
+.room-modal-description{font-size:13px;line-height:1.85;color:#b9c1b8;white-space:pre-line;overflow-wrap:anywhere}
+.room-modal-facts{display:grid;gap:12px;margin:22px 0;padding:18px 0;border-top:1px solid #ffffff20;border-bottom:1px solid #ffffff20;font-size:11px;color:#aeb7ad}
+.room-modal-facts span{display:flex;justify-content:space-between;gap:12px}.room-modal-facts b{color:#e4c98e;text-align:right}
+.room-photo-thumbs{display:flex;gap:9px;overflow-x:auto;padding:2px 0 12px;margin-bottom:12px}
+.room-photo-thumbs button{flex:0 0 68px;width:68px;height:58px;padding:0;border:1px solid #ffffff30;background:#0a100c;opacity:.65;cursor:pointer}
+.room-photo-thumbs button.active{border-color:var(--gold);opacity:1}
+.room-photo-thumbs img{width:100%;height:100%;object-fit:cover}
+.room-modal-book{justify-content:space-between;margin-top:8px;max-width:100%}
+.custom-hero-title,.custom-about-title{white-space:pre-line;overflow-wrap:anywhere}
+.booking-form-wrap,.booking-form,.booking-success,.room-card,.room-info,.about-copy-wrap{min-width:0}
+.booking-form input,.booking-form select,.booking-form textarea{max-width:100%;min-width:0}
+footer>span{overflow-wrap:anywhere}
+html,body,#root{max-width:100%;overflow-x:clip}
+@media(max-width:760px){
+ .room-modal-backdrop{padding:10px;align-items:start}
+ .room-modal{grid-template-columns:1fr;max-height:none;margin:auto}
+ .room-modal-gallery,.room-modal-gallery>img,.room-modal-empty{min-height:260px;height:48vh;max-height:420px}
+ .room-modal-content{padding:24px 20px}
+ .room-modal-facts span{align-items:flex-start;flex-direction:column;gap:5px}
+ .room-modal-facts b{text-align:left}
+ .room-modal-close{right:10px;top:10px}
+ .room-modal-book{width:100%}
+}
+@media(max-width:520px){
+ .header{gap:10px}
+ .brand{font-size:11px;letter-spacing:1.3px;gap:7px}
+ .brand-mark{width:30px;height:30px}
+ .header-cta{font-size:8px;padding:9px 8px;gap:5px;white-space:nowrap}
+ .hero{min-height:590px;padding-left:6%;padding-right:6%}
+ .hero h1{font-size:clamp(42px,13vw,64px);letter-spacing:-1.8px;overflow-wrap:anywhere}
+ .hero-foot{font-size:6px;letter-spacing:.7px;gap:8px}
+ .hero-foot span:last-child{display:none}
+ .section{padding:62px 5%}
+ .section-heading h2,.booking-strip h2,.about-section h2{font-size:clamp(30px,9vw,42px);letter-spacing:-1px;overflow-wrap:anywhere}
+ .room-image{height:250px}
+ .room-info{gap:12px}
+ .room-info>div{min-width:0}
+ .room-info h3{overflow-wrap:anywhere}
+ .room-more{font-size:9px}
+ .booking-strip{padding:48px 5%}
+ .booking-form-wrap{padding:15px}
+ .booking-form{gap:15px}
+ .booking-form input:not([type=checkbox]),.booking-form select,.booking-form textarea{min-width:0;padding:12px 10px;font-size:16px}
+ .service-options{min-width:0;padding:12px}
+ .service-option{gap:10px}
+ .estimate{grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}
+ .form-submit{width:100%;padding:15px}
+ .booking-success{padding:16px;overflow-wrap:anywhere}
+ .gallery-grid{grid-template-columns:minmax(0,1fr)}
+ .about-photo{width:100%;min-width:0}
+ footer{align-items:flex-start}
+ footer .brand{max-width:100%}
+ footer>span{font-size:11px}
+}
