@@ -362,7 +362,9 @@ Deno.serve(async (req) => {
           catch(error) { await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию."); return new Response("ok"); }
         }
       } else if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
-      if(field.kind==="image") {\n        // Image URL was assigned from the Telegram upload above.\n      } else if(field.kind==="number"||field.kind==="money"){
+      if(field.kind==="image") {
+        // Image URL was assigned from the Telegram upload above.
+      } else if(field.kind==="number"||field.kind==="money"){
         const n=Number(value.replace(",","."));
         if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)){
           await sendWizardRetry(chatId,fromId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.");return new Response("ok");
