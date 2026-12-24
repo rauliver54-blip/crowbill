@@ -42,16 +42,20 @@ export default function SupportWidget() {
 
   useEffect(() => {
     if (!token || !supabase || !open || status !== "open") return;
+    const client = supabase;
     let alive = true;
     const refresh = async () => {
-      const { data, error } = await supabase.functions.invoke("support-chat", { body: { action: "poll", token } });
+      const { data, error } = await client.functions.invoke("support-chat", { body: { action: "poll", token } });
       if (!alive) return;
       if (error || !data) return;
       if (data.status === "closed") setStatus("closed");
-      if (Array.isArray(data.messages)) setMessages((current) => {
-        const known = new Set(current.map((message) => message.id));
-        return [...current, ...data.messages.filter((message: SupportMessage) => !known.has(message.id))].slice(-100);
-      });
+      if (Array.isArray(data.messages)) {
+        const incoming = (data.messages as SupportMessage[]).filter((message) => message.sender === "visitor" || message.sender === "admin");
+        setMessages((current) => {
+          const known = new Set(current.map((message) => message.id));
+          return [...current, ...incoming.filter((message) => !known.has(message.id))].slice(-100);
+        });
+      }
     };
     void refresh();
     const interval = window.setInterval(() => { void refresh(); }, 5000);
@@ -66,9 +70,10 @@ export default function SupportWidget() {
     event.preventDefault();
     const body = draft.trim();
     if (!body || !supabase || sending || status !== "open") return;
+    const client = supabase;
     setSending(true);
     setNotice("");
-    const { data, error } = await supabase.functions.invoke("support-chat", { body: { action: "send", token, body } });
+    const { data, error } = await client.functions.invoke("support-chat", { body: { action: "send", token, body } });
     setSending(false);
     if (error || !data) {
       setNotice(data?.error || "Не удалось отправить сообщение. Попробуйте ещё раз.");
