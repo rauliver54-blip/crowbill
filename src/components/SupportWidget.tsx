@@ -29,7 +29,7 @@ export default function SupportWidget() {
   }, []);
 
   useEffect(() => {
-    if (!token || !supabase) return;
+    if (!token || !supabase || !open) return;
     let alive = true;
     supabase.functions.invoke("support-chat", { body: { action: "start", token } })
       .then(({ data, error }) => {
@@ -38,7 +38,7 @@ export default function SupportWidget() {
         setStatus(data.status === "closed" ? "closed" : "open");
       });
     return () => { alive = false; };
-  }, [token]);
+  }, [token, open]);
 
   useEffect(() => {
     if (!token || !supabase || !open || status !== "open") return;
