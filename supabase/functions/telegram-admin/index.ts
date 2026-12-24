@@ -41,7 +41,8 @@ async function uploadTelegramImage(message: any, folder: string): Promise<string
   if (!info?.ok || !info.result?.file_path) throw new Error("Telegram не смог подготовить изображение.");
   const download = await fetch(`https://api.telegram.org/file/bot${botToken}/${info.result.file_path}`);
   if (!download.ok) throw new Error("Не удалось скачать изображение из Telegram.");
-  const contentType = download.headers.get("content-type") || document?.mime_type || "image/jpeg";
+  const headerType = download.headers.get("content-type") || "";
+  const contentType = headerType.startsWith("image/") ? headerType : document?.mime_type || "image/jpeg";
   if (!["image/jpeg","image/png","image/webp","image/avif"].includes(contentType)) throw new Error("Поддерживаются JPEG, PNG, WEBP и AVIF.");
   const bytes = new Uint8Array(await download.arrayBuffer());
   if (bytes.byteLength > 10 * 1024 * 1024) throw new Error("Размер изображения не должен превышать 10 МБ.");
@@ -197,7 +198,12 @@ async function promptSiteText(chatId:number,userId:number,key:string){
     entity_id:null,field_name:key,step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 010.");return;}
-  const prompt=await send(chatId,`<b>Тексты сайта</b>\n${siteTextLabel(key)}.\n\nОтправьте ответом на это сообщение. Для адреса и телефона — текст, «-» очистит поле. Для фотографии — само изображение (фото или файл), до 10 МБ; «-» сбросит фото.`,{force_reply:true,selective:true});
+  const isImage = ["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"].includes(key);
+  const instruction = isImage ? "Отправьте само изображение ответом на это сообщение (фото или файл), до 10 МБ. «-» сбросит фото." : "Отправьте новый текст ответом на это сообщение. Для адреса и телефона «-» очистит поле.";
+  const prompt=await send(chatId,`<b>Контент сайта</b>
+${siteTextLabel(key)}.
+
+${instruction}`,{force_reply:true,selective:true});
   try {const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);} catch {await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
 }
 
