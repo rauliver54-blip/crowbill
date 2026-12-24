@@ -45,6 +45,19 @@ export default function App() {
   const heroCopy = siteText.hero_copy || "Пространство, где встречаются мастерство, атмосфера и безупречный сервис.";
   const aboutCopy = siteText.about_copy || "Премиальная атмосфера, продуманные детали и пространство для тех, кто ценит качество отдыха.";
   const address = siteText.address ?? "Адрес клуба будет добавлен";
+  const imageStyle = (url?: string) => {
+    if (!url) return undefined;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return undefined;
+      return { backgroundImage: `linear-gradient(0deg,#080c09aa,#080c0933), url(${JSON.stringify(parsed.href)})` };
+    } catch { return undefined; }
+  };
+  const galleryImages = [
+    siteText.gallery_image_1 || "https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=1200&q=85",
+    siteText.gallery_image_2 || "https://images.unsplash.com/photo-1511192336575-5a79af67a629?auto=format&fit=crop&w=1200&q=85",
+    siteText.gallery_image_3 || "https://images.unsplash.com/photo-1540747733934-8c6f4e1a5f5b?auto=format&fit=crop&w=1200&q=85",
+  ];
 
   return (
     <main>
@@ -55,13 +68,13 @@ export default function App() {
         </a>
         <nav>
           <a href="#rooms">Залы</a>
-          <a href="#about">О клубе</a>
+          <a href="#about">О клубе</a>\n          <a href="#gallery">Галерея</a>
           <a href="#contacts">Контакты</a>
         </nav>
         <a className="header-cta" href="#booking">Забронировать <ArrowUpRight size={16} /></a>
       </header>
 
-      <section className="hero">
+      <section className="hero" style={siteText.hero_image_url ? imageStyle(siteText.hero_image_url) : undefined}>
         <div className="hero-shade" />
         <div className="hero-content">
           <p className="eyebrow"><span /> {heroEyebrow}</p>
@@ -106,15 +119,15 @@ export default function App() {
         )}
       </section>
 
-      <section className="booking-strip" id="booking">
+      <section className="section gallery-section" id="gallery">\n        <div className="section-heading"><div><p className="eyebrow">АТМОСФЕРА CROWN</p><h2>ПРОСТРАНСТВО <em>КЛУБА</em></h2></div><p>Детали, ради которых хочется возвращаться.</p></div>\n        <div className="gallery-grid">{galleryImages.map((url, index) => <div className="gallery-image" key={index} style={imageStyle(url)} aria-label={`Фотография клуба ${index + 1}`} />)}</div>\n      </section>\n\n      <section className="booking-strip" id="booking">
         <div className="booking-intro"><p className="eyebrow">ВАШЕ ВРЕМЯ ЗА ИГРОЙ</p><h2>ЗАБРОНИРУЙТЕ <em>ЗАЛ</em></h2><p>Выберите зал, дату, время и дополнительные услуги. Зал бронируется целиком.</p></div>
         <BookingForm />
       </section>
 
       <section className="section about-section" id="about">
         <div className="about-symbol"><Crown size={54} strokeWidth={1} /></div>
-        <div><p className="eyebrow">CROWN BILLIARDS</p>{siteText.about_title ? <h2 className="custom-about-title">{siteText.about_title}</h2> : <h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2>}<p className="about-copy">{aboutCopy}</p></div>
-        <div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
+        <div className="about-copy-wrap"><p className="eyebrow">CROWN BILLIARDS</p>{siteText.about_title ? <h2 className="custom-about-title">{siteText.about_title}</h2> : <h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2>}<p className="about-copy">{aboutCopy}</p></div>
+        <div className="about-photo" style={imageStyle(siteText.about_image_url || galleryImages[0])} /><div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
       </section>
 
       <footer id="contacts">
