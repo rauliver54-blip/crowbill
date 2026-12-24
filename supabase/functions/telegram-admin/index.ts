@@ -250,6 +250,48 @@ async function showEntityCard(chatId:number,messageId:number,table:WizardTable,i
   keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
   await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
 }
+
+async function showSupportInbox(chatId:number,messageId:number){
+  const {data:items,error}=await db.from("support_conversations")
+    .select("id,last_message_at").eq("status","open").order("last_message_at",{ascending:false}).limit(12);
+  if(error){await editMessage(chatId,messageId,"Не удалось загрузить обращения. Проверьте миграцию поддержки.",[[{text:"← Меню",callback_data:"menu:home"}]]);return;}
+  const keyboard:any[][]=[];
+  for(const item of items??[]){
+    const {data:last}=await db.from("support_messages").select("body,sender")
+      .eq("conversation_id",item.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
+    const preview=String(last?.body??"Новое обращение").replace(/\s+/g," ").slice(0,34);
+    keyboard.push([{text:`💬 ${preview}`,callback_data:`support:open:${item.id}`}]);
+  }
+  keyboard.push([{text:"Обновить",callback_data:"support:list"},{text:"← Меню",callback_data:"menu:home"}]);
+  await editMessage(chatId,messageId,"<b>Поддержка · входящие</b>\nОткрытых диалогов: "+(items?.length??0)+"\n\nВыберите обращение. Новые сообщения также приходят отдельным уведомлением.",keyboard);
+}
+async function showSupportConversation(chatId:number,messageId:number,id:string){
+  const [{data:conversation,error},{data:messages}] = await Promise.all([
+    db.from("support_conversations").select("id,status,created_at").eq("id",id).maybeSingle(),
+    db.from("support_messages").select("sender,body,created_at").eq("conversation_id",id).order("created_at",{ascending:false}).limit(18)
+  ]);
+  if(error||!conversation){await editMessage(chatId,messageId,"Диалог не найден.",[[{text:"← Входящие",callback_data:"support:list"}]]);return;}
+  const history=(messages??[]).reverse().map((m:any)=>{
+    const stamp=new Date(m.created_at).toLocaleString("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+    return `<b>${m.sender==="admin"?"Администратор":"Клиент"} · ${stamp}</b>\n${escapeHtml(String(m.body)).slice(0,1800)}`;
+  }).join("\n\n");
+  const keyboard:any[][]=[];
+  if(conversation.status==="open") keyboard.push([{text:"↩ Ответить клиенту",callback_data:`support:reply:${id}`},{text:"Закрыть диалог",callback_data:`support:close:${id}`}]);
+  else keyboard.push([{text:"Открыть снова",callback_data:`support:reopen:${id}`}]);
+  keyboard.push([{text:"Обновить",callback_data:`support:open:${id}`},{text:"← Входящие",callback_data:"support:list"}]);
+  const content=`<b>CROWN · Поддержка</b>\nСтатус: ${conversation.status==="open"?"🟢 открыт":"⚪ закрыт"}\nID: <code>${id}</code>\n\n${history||"Сообщений пока нет."}`;
+  await editMessage(chatId,messageId,content.slice(0,3900),keyboard);
+}
+async function startSupportReply(chatId:number,userId:number,id:string){
+  const {error}=await db.from("support_admin_sessions").upsert({
+    telegram_user_id:userId,chat_id:chatId,conversation_id:id,
+    expires_at:new Date(Date.now()+15*60*1000).toISOString()
+  },{onConflict:"telegram_user_id"});
+  if(error){await send(chatId,"Не удалось открыть ответ. Проверьте миграцию поддержки.");return;}
+  const prompt=await send(chatId,"<b>Ответ клиенту</b>\nОтправьте текст ответным сообщением на этот запрос. До 2000 символов.",{force_reply:true,selective:true});
+  try{const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id))await db.from("support_admin_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("support_admin_sessions").delete().eq("telegram_user_id",userId);}catch{await db.from("support_admin_sessions").delete().eq("telegram_user_id",userId);}
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (!botToken || !webhookSecret || !ownerTelegramId || !supabaseUrl || !serviceRoleKey) {
@@ -350,6 +392,20 @@ Deno.serve(async (req) => {
   }
 
   if (!callback && (text || hasImage) && message?.reply_to_message?.from?.is_bot === true) {
+
+    const {data:supportSession}=await db.from("support_admin_sessions").select("*")
+      .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
+    if(supportSession && supportSession.prompt_message_id===message.reply_to_message.message_id){
+      const reply=text.trim();
+      if(!reply||reply.length>2000){await send(chatId,"Ответ должен содержать от 1 до 2000 символов. Повторите ответом на запрос.",{force_reply:true,selective:true});return new Response("ok");}
+      const {data:conversation}=await db.from("support_conversations").select("status").eq("id",supportSession.conversation_id).maybeSingle();
+      if(!conversation||conversation.status!=="open"){await db.from("support_admin_sessions").delete().eq("telegram_user_id",fromId);await send(chatId,"Этот диалог уже закрыт.");return new Response("ok");}
+      const {error:insertError}=await db.from("support_messages").insert({conversation_id:supportSession.conversation_id,sender:"admin",body:reply});
+      if(!insertError) await db.from("support_conversations").update({last_message_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",supportSession.conversation_id);
+      await db.from("support_admin_sessions").delete().eq("telegram_user_id",fromId);
+      await send(chatId,insertError?"Не удалось отправить ответ. Попробуйте снова.":"Ответ отправлен клиенту.",{inline_keyboard:[[{text:"Открыть диалог",callback_data:`support:open:${supportSession.conversation_id}`}],[{text:"Входящие",callback_data:"support:list"}]]});
+      return new Response("ok");
+    }
     const {data:session}=await db.from("admin_wizard_sessions").select("*")
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
     if(session && session.prompt_message_id===message.reply_to_message.message_id) {
@@ -460,13 +516,29 @@ Deno.serve(async (req) => {
     } else if (data === "menu:home") {
       await editMessage(chatId,messageId,"<b>CROWN BILLIARDS</b>\nПанель управления. Выберите раздел:",[
         [{text:"Свободное время",callback_data:"av:rooms"}],
-        [{text:"Бронирования",callback_data:"menu:bookings"}],
+        [{text:"Бронирования",callback_data:"menu:bookings"}],\n      [{text:"Поддержка",callback_data:"menu:support"}],\n        [{text:"Поддержка",callback_data:"menu:support"}],
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
         [{text:"Способы оплаты",callback_data:"menu:payments"}],
         [{text:"Тексты сайта",callback_data:"menu:content"}],
         [{text:"Расписание клуба",callback_data:"menu:hours"}]
       ]);
       await answerCallback(callback.id);
+
+    } else if(data==="menu:support"||data==="support:list"){
+      await showSupportInbox(chatId,messageId);await answerCallback(callback.id);
+    } else if(data.startsWith("support:")){
+      const open=data.match(/^support:open:([0-9a-f-]{36})$/i);
+      const reply=data.match(/^support:reply:([0-9a-f-]{36})$/i);
+      const close=data.match(/^support:close:([0-9a-f-]{36})$/i);
+      const reopen=data.match(/^support:reopen:([0-9a-f-]{36})$/i);
+      if(open){await showSupportConversation(chatId,messageId,open[1]);await answerCallback(callback.id);}
+      else if(reply){const {data:conv}=await db.from("support_conversations").select("status").eq("id",reply[1]).maybeSingle();if(!conv||conv.status!=="open")await answerCallback(callback.id,"Диалог уже закрыт.");else{await startSupportReply(chatId,fromId,reply[1]);await answerCallback(callback.id);}}
+      else if(close||reopen){
+        const id=(close??reopen)![1],status=close?"closed":"open";
+        const {error}=await db.from("support_conversations").update({status,updated_at:new Date().toISOString()}).eq("id",id);
+        if(error)await answerCallback(callback.id,"Не удалось изменить статус.");
+        else{await showSupportConversation(chatId,messageId,id);await answerCallback(callback.id,close?"Диалог закрыт.":"Диалог снова открыт.");}
+      } else await answerCallback(callback.id,"Некорректное действие.");
     } else if (data === "menu:availability") {
       await editMessage(chatId,messageId,"<b>Свободное время</b>\nВыберите зал:",[[{text:"← Меню",callback_data:"menu:home"}],[{text:"Обновить список залов",callback_data:"av:rooms"}]]);
       await answerCallback(callback.id);
