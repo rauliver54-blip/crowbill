@@ -68,7 +68,8 @@ export default function App() {
         </a>
         <nav>
           <a href="#rooms">Залы</a>
-          <a href="#about">О клубе</a>\n          <a href="#gallery">Галерея</a>
+          <a href="#about">О клубе</a>
+          <a href="#gallery">Галерея</a>
           <a href="#contacts">Контакты</a>
         </nav>
         <a className="header-cta" href="#booking">Забронировать <ArrowUpRight size={16} /></a>
@@ -119,7 +120,10 @@ export default function App() {
         )}
       </section>
 
-      <section className="section gallery-section" id="gallery">\n        <div className="section-heading"><div><p className="eyebrow">АТМОСФЕРА CROWN</p><h2>ПРОСТРАНСТВО <em>КЛУБА</em></h2></div><p>Детали, ради которых хочется возвращаться.</p></div>\n        <div className="gallery-grid">{galleryImages.map((url, index) => <div className="gallery-image" key={index} style={imageStyle(url)} aria-label={`Фотография клуба ${index + 1}`} />)}</div>\n      </section>\n\n      <section className="booking-strip" id="booking">
+      <section className="section gallery-section" id="gallery">
+        <div className="section-heading"><div><p className="eyebrow">АТМОСФЕРА CROWN</p><h2>ПРОСТРАНСТВО <em>КЛУБА</em></h2></div><p>Детали, ради которых хочется возвращаться.</p></div>
+        <div className="gallery-grid">{galleryImages.map((url, index) => <div className="gallery-image" key={index} style={imageStyle(url)} aria-label={`Фотография клуба ${index + 1}`} />)}</div>
+      </section>\n\n      <section className="booking-strip" id="booking">
         <div className="booking-intro"><p className="eyebrow">ВАШЕ ВРЕМЯ ЗА ИГРОЙ</p><h2>ЗАБРОНИРУЙТЕ <em>ЗАЛ</em></h2><p>Выберите зал, дату, время и дополнительные услуги. Зал бронируется целиком.</p></div>
         <BookingForm />
       </section>
