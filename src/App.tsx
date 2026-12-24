@@ -54,9 +54,9 @@ export default function App() {
     } catch { return undefined; }
   };
   const galleryImages = [
-    siteText.gallery_image_1 || "https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=1200&q=85",
-    siteText.gallery_image_2 || "https://images.unsplash.com/photo-1511192336575-5a79af67a629?auto=format&fit=crop&w=1200&q=85",
-    siteText.gallery_image_3 || "https://images.unsplash.com/photo-1540747733934-8c6f4e1a5f5b?auto=format&fit=crop&w=1200&q=85",
+    siteText.gallery_image_1 || "https://crookedcue.ca/mississauga/wp-content/uploads/photo-gallery/Crooked-Cue-Mississauga-Second-F-2.jpg?bwg=1669963853",
+    siteText.gallery_image_2 || "https://www.sessionsbc.co.za/wp-content/uploads/2024/01/8P3A0106-Enhanced-NR-copy-copy-1.webp",
+    siteText.gallery_image_3 || "https://s3-media0.fl.yelpcdn.com/bphoto/FXHXjutgp0ZkkSvAo5cVcg/l.jpg",
   ];
 
   return (
