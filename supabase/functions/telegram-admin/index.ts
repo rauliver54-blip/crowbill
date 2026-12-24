@@ -209,7 +209,8 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
     field_name:fieldName,step,payload,expires_at:new Date(Date.now()+15*60*1000).toISOString()
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть форму. Примените миграцию 010.");return;}
-  const instruction=field.kind==="image"?"Отправьте само изображение ответом на это сообщение (фото или файл), до 10 МБ. «-» — оставить без фотографии.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-».";\n  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${instruction}`,{force_reply:true,selective:true});
+  const instruction=field.kind==="image"?"Отправьте само изображение ответом на это сообщение (фото или файл), до 10 МБ. «-» — оставить без фотографии.":"Отправьте значение одним сообщением. Для необязательного поля отправьте «-».";
+  const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${instruction}`,{force_reply:true,selective:true});
   try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
@@ -354,11 +355,14 @@ Deno.serve(async (req) => {
       const value=text.trim();
       let parsed:unknown=value;
       if(field.kind==="image") {
-        if(!hasImage){await sendWizardRetry(chatId,fromId,"Отправьте фотографию зала ответом на это сообщение — как фото или файл.");return new Response("ok");}
-        try { parsed=await uploadTelegramImage(message,`rooms/${session.entity_id ?? "new"}`); }
-        catch(error) { await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию."); return new Response("ok"); }
+        if(value==="-") parsed=null;
+        else if(!hasImage){await sendWizardRetry(chatId,fromId,"Отправьте фотографию зала ответом на это сообщение — как фото или файл, либо «-» без фото.");return new Response("ok");}
+        else {
+          try { parsed=await uploadTelegramImage(message,`rooms/${session.entity_id ?? "new"}`); }
+          catch(error) { await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию."); return new Response("ok"); }
+        }
       } else if(value.length>1200){await sendWizardRetry(chatId,fromId,"Слишком длинное значение. Повторите ввод.");return new Response("ok");}
-      if(field.kind==="number"||field.kind==="money"){
+      if(field.kind==="image") {\n        // Image URL was assigned from the Telegram upload above.\n      } else if(field.kind==="number"||field.kind==="money"){
         const n=Number(value.replace(",","."));
         if(!Number.isFinite(n)||(field.kind==="number"&&(!Number.isInteger(n)||n<1||n>100))||(field.kind==="money"&&n<0)){
           await sendWizardRetry(chatId,fromId,field.kind==="number"?"Введите целое число от 1 до 100.":"Введите неотрицательную сумму.");return new Response("ok");
