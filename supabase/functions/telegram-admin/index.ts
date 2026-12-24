@@ -219,6 +219,23 @@ async function promptWizard(chatId:number,userId:number,table:WizardTable,action
   const prompt=await send(chatId,`<b>${wizardTableTitle(table)} · ${action==="create"?"Создание":"Изменение"}</b>\n${field.label}.\n\n${instruction}`,{force_reply:true,selective:true});
   try { const result=await prompt.json(); if(result?.ok && Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId); else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); } catch { await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId); }
 }
+
+async function showRoomPhotoManager(chatId:number,messageId:number,roomId:string){
+  const {data:room,error}=await db.from("rooms").select("name,photos").eq("id",roomId).maybeSingle();
+  if(error||!room){await editMessage(chatId,messageId,"Зал не найден.",[[{text:"← К залу",callback_data:`item:rooms:${roomId}`}]]);return;}
+  const photos=Array.isArray(room.photos)?room.photos:[];
+  const keyboard:any[][]=[[{text:"+ Добавить фотографии",callback_data:`roomphotos:add:${roomId}`}]];
+  photos.forEach((url:string,index:number)=>keyboard.push([{text:`Удалить фото ${index+1}`,callback_data:`roomphotos:del:${roomId}:${index}`} ]));
+  keyboard.push([{text:"← К настройкам зала",callback_data:`item:rooms:${roomId}`}]);
+  await editMessage(chatId,messageId,"<b>Фотографии · "+escapeHtml(room.name)+"</b>\nДополнительных фото: "+photos.length+".\nОтправляйте снимки прямо в Telegram — по одному сообщению. Обложка редактируется в основных настройках.",keyboard);
+}
+async function startRoomPhotoUpload(chatId:number,userId:number,roomId:string){
+  const {error}=await db.from("admin_wizard_sessions").upsert({telegram_user_id:userId,chat_id:chatId,entity_table:"room_photos",action:"edit",entity_id:roomId,field_name:"photos",step:0,payload:{},expires_at:new Date(Date.now()+15*60*1000).toISOString()},{onConflict:"telegram_user_id"});
+  if(error){await send(chatId,"Не удалось открыть загрузку фотографий.");return;}
+  const prompt=await send(chatId,"<b>Загрузка фотографий зала</b>\nОтправьте одно изображение как фото или файл (до 10 МБ). После каждого снимка можно отправить следующий.",{force_reply:true,selective:true});
+  try{const result=await prompt.json();if(result?.ok&&Number.isSafeInteger(result.result?.message_id))await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id}).eq("telegram_user_id",userId);else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}catch{await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",userId);}
+  await send(chatId,"Загрузка активна.",{inline_keyboard:[[{text:"Завершить загрузку",callback_data:`roomphotos:done:${roomId}`}],[{text:"← К фотографиям",callback_data:`roomphotos:manage:${roomId}`}]]});
+}
 async function showEntityCard(chatId:number,messageId:number,table:WizardTable,id:string){
   const {data:item,error}=await db.from(table).select("*").eq("id",id).maybeSingle();
   if(error||!item){await editMessage(chatId,messageId,"Запись не найдена.",[[{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]]);return;}
@@ -228,6 +245,7 @@ async function showEntityCard(chatId:number,messageId:number,table:WizardTable,i
     `Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`;
   const fields=wizardFields[table];
   const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table==="rooms"?"r":table==="services"?"s":"p"}:${id}:${field.key}`}]);
+  if(table==="rooms") keyboard.push([{text:"Фотографии зала",callback_data:`roomphotos:manage:${id}`}]);
   keyboard.push([{text:item.is_active?"Выключить":"Включить",callback_data:`toggle:${table}:${id}`}]);
   keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
   await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
@@ -335,6 +353,24 @@ Deno.serve(async (req) => {
     const {data:session}=await db.from("admin_wizard_sessions").select("*")
       .eq("telegram_user_id",fromId).eq("chat_id",chatId).gt("expires_at",new Date().toISOString()).maybeSingle();
     if(session && session.prompt_message_id===message.reply_to_message.message_id) {
+      if(session.entity_table==="room_photos"){
+        const roomId=String(session.entity_id??"");
+        if(!hasImage){await sendWizardRetry(chatId,fromId,"Отправьте именно изображение — фото или файл, до 10 МБ.");return new Response("ok");}
+        try{
+          const url=await uploadTelegramImage(message,"rooms/"+roomId);
+          const {data:room,error}=await db.from("rooms").select("photos,name").eq("id",roomId).maybeSingle();
+          if(error||!room){await send(chatId,"Не удалось найти зал для сохранения фотографии.");return new Response("ok");}
+          const photos=Array.isArray(room.photos)?room.photos:[];
+          if(photos.length>=12){await send(chatId,"Достигнут лимит: максимум 12 дополнительных фотографий на зал.");return new Response("ok");}
+          const {error:updateError}=await db.from("rooms").update({photos:[...photos,url]}).eq("id",roomId);
+          if(updateError){await send(chatId,"Фотография загружена, но не удалось привязать её к залу.");return new Response("ok");}
+          const prompt=await send(chatId,"Фото добавлено в зал «"+escapeHtml(room.name)+"». Всего дополнительных фото: "+(photos.length+1)+". Отправьте следующее изображение ответом на это сообщение.",{force_reply:true,selective:true});
+          const result=await prompt.json();
+          if(result?.ok&&Number.isSafeInteger(result.result?.message_id)) await db.from("admin_wizard_sessions").update({prompt_message_id:result.result.message_id,expires_at:new Date(Date.now()+15*60*1000).toISOString()}).eq("telegram_user_id",fromId);
+          else await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
+        }catch(error){await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию.");}
+        return new Response("ok");
+      }
       if(session.entity_table==="site_content"){
         const key=String(session.field_name??"");
         const imageKeys=["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"];
@@ -407,7 +443,21 @@ Deno.serve(async (req) => {
     const messageId = message?.message_id;
     if (!Number.isSafeInteger(messageId) || typeof callback.id !== "string") return new Response("ok");
 
-    if (data === "menu:home") {
+    if(data.startsWith("roomphotos:")){
+      const manage=data.match(/^roomphotos:manage:([0-9a-f-]{36})$/i);
+      const add=data.match(/^roomphotos:add:([0-9a-f-]{36})$/i);
+      const done=data.match(/^roomphotos:done:([0-9a-f-]{36})$/i);
+      const del=data.match(/^roomphotos:del:([0-9a-f-]{36}):(\d{1,2})$/i);
+      if(manage){await showRoomPhotoManager(chatId,messageId,manage[1]);await answerCallback(callback.id);}
+      else if(add){await startRoomPhotoUpload(chatId,fromId,add[1]);await answerCallback(callback.id);}
+      else if(done){await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);await showRoomPhotoManager(chatId,messageId,done[1]);await answerCallback(callback.id,"Загрузка завершена.");}
+      else if(del){
+        const roomId=del[1],index=Number(del[2]);
+        const {data:room,error}=await db.from("rooms").select("photos").eq("id",roomId).maybeSingle();
+        if(error||!room) await answerCallback(callback.id,"Зал не найден.");
+        else{const photos=Array.isArray(room.photos)?room.photos:[];if(index<0||index>=photos.length) await answerCallback(callback.id,"Фотография уже удалена.");else{photos.splice(index,1);const {error:updateError}=await db.from("rooms").update({photos}).eq("id",roomId);if(updateError) await answerCallback(callback.id,"Не удалось удалить фотографию.");else{await showRoomPhotoManager(chatId,messageId,roomId);await answerCallback(callback.id,"Фотография удалена.");}}}
+      }else await answerCallback(callback.id,"Некорректная команда.");
+    } else if (data === "menu:home") {
       await editMessage(chatId,messageId,"<b>CROWN BILLIARDS</b>\nПанель управления. Выберите раздел:",[
         [{text:"Свободное время",callback_data:"av:rooms"}],
         [{text:"Бронирования",callback_data:"menu:bookings"}],
