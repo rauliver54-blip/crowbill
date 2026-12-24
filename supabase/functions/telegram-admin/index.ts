@@ -306,8 +306,8 @@ Deno.serve(async (req) => {
     if(session && session.prompt_message_id===message.reply_to_message.message_id) {
       if(session.entity_table==="site_content"){
         const key=String(session.field_name??"");
-        const value=text==="-" && ["address","phone"].includes(key)?"":text;
         const imageKeys=["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"];
+        const value=text==="-" && ["address","phone",...imageKeys].includes(key)?"":text;
         const isImageKey=imageKeys.includes(key);
         const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:isImageKey?1000:600;
         if(!siteTextFields.some(x=>x.key===key)||(!value&& !["address","phone",...imageKeys].includes(key))||value.length>maxLength){
