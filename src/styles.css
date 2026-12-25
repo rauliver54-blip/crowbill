@@ -584,3 +584,13 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
       url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=1400&q=80')!important;
   }
 }
+
+
+/* Restore the original elegant italic treatment for the word ТОЧНОГО */
+.hero h1.hero-wide-title span:nth-child(2) em{
+  font-family:'Playfair Display',Georgia,serif!important;
+  font-style:italic!important;
+  font-weight:500!important;
+  color:var(--gold)!important;
+  letter-spacing:-.035em!important;
+}
