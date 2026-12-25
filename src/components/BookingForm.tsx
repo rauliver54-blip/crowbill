@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Crown, Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
@@ -6,6 +6,9 @@ type Room = { id: string; name: string; capacity: number; hourly_rate: number; d
 type Service = { id: string; name: string; price: number; unit: string };
 type PaymentMethod = { id: string; title: string; instructions: string; payment_url: string | null; requisites: string | null };
 type Booking = { booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string };
+
+const PROPERTY_DEPOSIT = 1000;
+const DEPOSIT_RATE = 0.70;
 
 const durations = [60, 90, 120, 150, 180, 240, 300, 360];
 
@@ -30,6 +33,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState("");
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [paymentSubmitted, setPaymentSubmitted] = useState(false);
+  const wizardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!supabase) return;
@@ -72,10 +76,15 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     setSelectedStartAt("");
     supabase.functions.invoke("availability", {
       body: { room_id: roomId, local_date: date, duration_minutes: duration },
-    }).then(({ data, error: invokeError }) => {
+    }).then(async ({ data, error: invokeError }) => {
       if (!alive) return;
       if (invokeError || data?.error) {
-        setError(data?.error ?? "Не удалось загрузить свободное время.");
+        let detail = data?.error;
+        const response = (invokeError as any)?.context;
+        if (!detail && response instanceof Response) {
+          try { detail = (await response.clone().json())?.error; } catch { /* keep transport message */ }
+        }
+        setError(detail || invokeError?.message || "Не удалось загрузить свободное время.");
         setAvailableSlots([]);
         return;
       }
@@ -91,13 +100,19 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const selectedRoom = rooms.find((room) => room.id === roomId);
   const roomCost = useMemo(() => selectedRoom ? Number(selectedRoom.hourly_rate) * duration / 60 : 0, [selectedRoom, duration]);
   const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
-  const estimate = roomCost + serviceCost;
+  const estimate = roomCost + serviceCost + PROPERTY_DEPOSIT;
+  const upfrontAmount = Math.round(estimate * DEPOSIT_RATE * 100) / 100;
+  const remainingAmount = estimate - upfrontAmount;
   const clubDateParts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Moscow", year: "numeric", month: "2-digit", day: "2-digit",
   }).formatToParts(new Date());
   const clubDate = Object.fromEntries(clubDateParts.map((part) => [part.type, part.value]));
   const minDate = `${clubDate.year}-${clubDate.month}-${clubDate.day}`;
   const selectedSlot = availableSlots.find((slot) => slot.starts_at === selectedStartAt);
+
+  useEffect(() => {
+    if (step > 1 && !booking) requestAnimationFrame(() => wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [step, booking]);
 
   function continueStep() {
     setError("");
@@ -162,7 +177,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const formattedDate = date ? new Date(date + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "short" }) : "Не выбрана";
 
   return (
-    <div className="booking-form-wrap booking-wizard">
+    <div className="booking-form-wrap booking-wizard" ref={wizardRef}>
       {!supabase && <p className="form-alert">Для онлайн-бронирования необходимо подключить проект Supabase.</p>}
       {!booking && <>
         <div className="booking-progress" aria-label={`Шаг ${step} из 3`}>
@@ -178,7 +193,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           {step === 1 && <section className="booking-step" aria-labelledby="booking-step-title">
             <div className="booking-step-heading"><span>01 / ВЫБОР ПРОСТРАНСТВА</span><h3 id="booking-step-title">Какой зал выбираете?</h3><p>Выберите зал, который подходит для вашей встречи.</p></div>
             {rooms.length === 0 ? <p className="form-hint">Загружаем доступные залы…</p> : <div className="booking-room-options">
-              {rooms.map((room, index) => <button type="button" key={room.id} className={`booking-room-choice ${roomId === room.id ? "selected" : ""}`} onClick={() => { setRoomId(room.id); setError(""); }}>
+              {rooms.map((room, index) => <button type="button" key={room.id} className={`booking-room-choice ${roomId === room.id ? "selected" : ""}`} onClick={() => { setRoomId(room.id); setError(""); requestAnimationFrame(() => wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })); }}>
                 <span className="booking-room-index">CROWN · {String(index + 1).padStart(2, "0")}</span>
                 <span className="booking-room-name">{room.name}</span>
                 <span className="booking-room-meta"><span><Users size={14} /> До {room.capacity} гостей</span><b>{Number(room.hourly_rate).toLocaleString("ru-RU")} ₽ <small>/ час</small></b></span>
@@ -195,7 +210,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
               {durations.map((minutes) => <button type="button" key={minutes} className={duration === minutes ? "selected" : ""} onClick={() => setDuration(minutes)}>{minutes < 120 ? `${minutes} мин` : `${minutes / 60} ч`}</button>)}
             </div></div>
             <div className="booking-slots-block"><span className="booking-field-title">Свободное время</span>
-              {!date ? <p className="booking-inline-note">Сначала выберите дату.</p> : availabilityLoading ? <p className="booking-inline-note">Проверяем доступность…</p> : availableSlots.length ? <div className="booking-time-options">
+              {!date ? <p className="booking-inline-note">Сначала выберите дату.</p> : availabilityLoading ? <p className="booking-inline-note">Проверяем доступность…</p> : error ? <p className="booking-inline-note">Не удалось проверить расписание. Подробности указаны ниже.</p> : availableSlots.length ? <div className="booking-time-options">
                 {availableSlots.map((slot) => <button type="button" key={slot.starts_at} className={selectedStartAt === slot.starts_at ? "selected" : ""} onClick={() => setSelectedStartAt(slot.starts_at)}>{slot.local_time}</button>)}
               </div> : <p className="booking-inline-note">На эту дату нет свободного времени для выбранной продолжительности.</p>}
             </div>
@@ -219,10 +234,21 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
               <div><small>ДАТА И ВРЕМЯ</small><b>{formattedDate} · {selectedSlot?.local_time ?? "—"}</b></div>
               <div><small>ПРОДОЛЖИТЕЛЬНОСТЬ</small><b>{duration / 60} ч.</b></div>
             </div>
-            <div className="estimate"><span>Предварительная стоимость</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong><span>Предоплата 50%: {(estimate * 0.5).toLocaleString("ru-RU")} ₽</span></div>
-            <p className="form-hint">Итоговую стоимость и предоплату рассчитывает сервер по действующим тарифам. После создания заявки время удерживается 10 минут.</p>
+            <div className="booking-receipt">
+              <div><span>Аренда зала · {duration / 60} ч.</span><b>{roomCost.toLocaleString("ru-RU")} ₽</b></div>
+              {serviceCost > 0 && <div><span>Дополнительные услуги</span><b>{serviceCost.toLocaleString("ru-RU")} ₽</b></div>}
+              <div><span>Залог за имущество · 50% от 2 000 ₽</span><b>{PROPERTY_DEPOSIT.toLocaleString("ru-RU")} ₽</b></div>
+              <div className="booking-receipt-total"><span>Итого</span><b>{estimate.toLocaleString("ru-RU")} ₽</b></div>
+              <div><span>Предоплата · 70%</span><b>{upfrontAmount.toLocaleString("ru-RU")} ₽</b></div>
+              <div><span>Остаток к оплате в клубе</span><b>{remainingAmount.toLocaleString("ru-RU")} ₽</b></div>
+            </div>
+            <p className="form-hint">Залог за имущество учитывается в сумме бронирования. После создания заявки время удерживается 10 минут.</p>
           </section>}
 
+          <div className="booking-live-total" aria-live="polite">
+            <div><span>Текущая сумма</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong></div>
+            <small>Включая 1 000 ₽ залога за имущество · предоплата 70%: {upfrontAmount.toLocaleString("ru-RU")} ₽</small>
+          </div>
           {error && <p className="form-alert" role="alert">{error}</p>}
           <div className="booking-wizard-actions">
             {step > 1 && <button type="button" className="booking-back" onClick={() => { setError(""); setStep((current) => current - 1); }}><ArrowLeft size={16} /> Назад</button>}
@@ -234,8 +260,14 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       {booking && <section className="booking-success" aria-live="polite">
         <p className="eyebrow">ЗАЯВКА СОЗДАНА</p>
         <h3>Бронь {booking.booking_code}</h3>
-        <p>Итого: <b>{Number(booking.total_amount).toLocaleString("ru-RU")} ₽</b></p>
-        <p>Предоплата 50%: <b>{Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽</b></p>
+        <div className="booking-receipt booking-receipt-final">
+          <div><span>Аренда зала · {duration / 60} ч.</span><b>{roomCost.toLocaleString("ru-RU")} ₽</b></div>
+          {serviceCost > 0 && <div><span>Дополнительные услуги</span><b>{serviceCost.toLocaleString("ru-RU")} ₽</b></div>}
+          <div><span>Залог за имущество · 50% от 2 000 ₽</span><b>{PROPERTY_DEPOSIT.toLocaleString("ru-RU")} ₽</b></div>
+          <div className="booking-receipt-total"><span>Итого по бронированию</span><b>{Number(booking.total_amount).toLocaleString("ru-RU")} ₽</b></div>
+          <div><span>К оплате сейчас · 70%</span><b>{Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽</b></div>
+          <div><span>Остаток в клубе</span><b>{(Number(booking.total_amount) - Number(booking.deposit_amount)).toLocaleString("ru-RU")} ₽</b></div>
+        </div>
         <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
         <p>Для оплаты и подтверждения бронирования свяжитесь с администратором клуба и назовите код заявки.</p>
         {methods.length > 0 && !paymentSubmitted && <div className="payment-choices">
