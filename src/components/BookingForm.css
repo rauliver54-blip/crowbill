@@ -1,0 +1,16 @@
+.booking-wizard{scroll-margin-top:24px}
+.booking-live-total{position:sticky;bottom:10px;z-index:4;display:grid;gap:5px;margin-top:18px;padding:15px 17px;background:rgba(10,17,13,.94);border:1px solid #c8a96a88;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 35px #0007}
+.booking-live-total>div{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.booking-live-total span{font-size:11px;color:#c4c9c0}
+.booking-live-total strong{font-size:21px;color:#e0c181;white-space:nowrap}
+.booking-live-total small{font-size:10px;line-height:1.5;color:#a5aaa1}
+.booking-receipt{display:grid;gap:0;margin-top:18px;padding:15px 17px;background:#0c130f;border:1px solid #c8a96a55}
+.booking-receipt>div{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:9px 0;border-bottom:1px solid #ffffff12;font-size:11px}
+.booking-receipt>div:last-child{border-bottom:0}
+.booking-receipt span{color:#aeb5aa;line-height:1.5}
+.booking-receipt b{color:#f2f0e8;text-align:right;white-space:nowrap}
+.booking-receipt .booking-receipt-total{margin-top:4px;padding-top:13px;border-top:1px solid #c8a96a66}
+.booking-receipt-total span,.booking-receipt-total b{color:#e0c181;font-weight:800}
+.booking-receipt-total b{font-size:17px}
+.booking-receipt-final{margin:18px 0 22px}
+@media(max-width:600px){.booking-live-total{bottom:6px;padding:13px}.booking-live-total strong{font-size:19px}.booking-receipt{padding:13px}.booking-receipt>div{font-size:10px}}
