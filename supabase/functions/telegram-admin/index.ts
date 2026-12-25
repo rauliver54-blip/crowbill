@@ -200,7 +200,7 @@ async function promptSiteText(chatId:number,userId:number,key:string){
   },{onConflict:"telegram_user_id"});
   if(error){await send(chatId,"Не удалось открыть редактор. Проверьте миграцию 010.");return;}
   const isImage = ["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"].includes(key);
-  const instruction = isImage ? "Отправьте само изображение ответом на это сообщение (фото или файл), до 10 МБ. «-» сбросит фото." : "Отправьте новый текст ответом на это сообщение. Для адреса и телефона «-» очистит поле.";
+  const instruction = isImage ? "Отправьте само изображение ответом на это сообщение (фото или файл), до 10 МБ. «-» сбросит фото." : key==="low_amount_payment_url" ? "Отправьте HTTPS-ссылку, куда сайт будет перенаправлять клиента после создания брони, если предоплата меньше 3000 ₽. «-» отключит ссылку." : "Отправьте новый текст ответом на это сообщение. Для адреса и телефона «-» очистит поле.";
   const prompt=await send(chatId,`<b>Контент сайта</b>
 ${siteTextLabel(key)}.
 
