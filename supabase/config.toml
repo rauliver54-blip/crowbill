@@ -14,3 +14,9 @@ verify_jwt = false
 
 [functions.booking-reminders]
 verify_jwt = false
+
+[functions.create-bpay-payment]
+verify_jwt = false
+
+[functions.bpay-webhook]
+verify_jwt = false
