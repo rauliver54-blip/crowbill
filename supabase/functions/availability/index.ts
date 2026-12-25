@@ -69,7 +69,11 @@ async function checkRateLimit(db: any, req: Request, bucket: string, limit: numb
 }
 
 Deno.serve(async (req) => {
-  const cors = headersFor(req.headers.get("origin"), req.headers.get("access-control-request-headers"));
+  const requestId = crypto.randomUUID();
+  const origin = req.headers.get("origin");
+  const cors = headersFor(origin, req.headers.get("access-control-request-headers"));
+  console.log("availability request", { requestId, method: req.method, origin, url: new URL(req.url).pathname });
+  try {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" }, cors);
 
@@ -111,5 +115,14 @@ Deno.serve(async (req) => {
     console.error("get_room_availability failed", { code: error.code, message: error.message });
     return json(500, { error: "Could not load available times. Check club schedule and timezone." }, cors);
   }
+  console.log("availability success", { requestId, slotCount: Array.isArray(data) ? data.length : null });
   return json(200, { slots: data ?? [] }, cors);
+  } catch (error) {
+    console.error("availability unhandled error", {
+      requestId,
+      message: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+    return json(500, { error: "Availability request failed", request_id: requestId }, cors);
+  }
 });
