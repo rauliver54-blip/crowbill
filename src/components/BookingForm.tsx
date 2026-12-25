@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Crown, Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import "./BookingForm.css";
 
 type Room = { id: string; name: string; capacity: number; hourly_rate: number; description: string };
 type Service = { id: string; name: string; price: number; unit: string };
