@@ -21,6 +21,7 @@ export default function App() {
   const [siteText, setSiteText] = useState<SiteText>({});
   const [openedRoom, setOpenedRoom] = useState<RoomCard | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [bookingRoomId, setBookingRoomId] = useState("");
 
   useEffect(() => {
     if (!supabase) return;
@@ -120,6 +121,7 @@ export default function App() {
                   <span className="room-more">Подробнее <ArrowUpRight size={17} /></span>
                 </div>
                 </button>
+                <a className="room-card-book" href="#booking" onClick={() => setBookingRoomId(room.id)}>Забронировать <ArrowUpRight size={14} /></a>
               </article>
             ))}
           </div>
@@ -133,7 +135,7 @@ export default function App() {
         <div className="gallery-grid">{galleryImages.map((url, index) => <div className="gallery-image" key={index} style={imageStyle(url)} aria-label={`Фотография клуба ${index + 1}`} />)}</div>
       </section>\n\n      <section className="booking-strip" id="booking">
         <div className="booking-intro"><p className="eyebrow">ВАШЕ ВРЕМЯ ЗА ИГРОЙ</p><h2>ЗАБРОНИРУЙТЕ <em>ЗАЛ</em></h2><p>Выберите зал, дату, время и дополнительные услуги. Зал бронируется целиком.</p></div>
-        <BookingForm />
+        <BookingForm initialRoomId={bookingRoomId} />
       </section>
 
       <section className="section about-section" id="about">
@@ -153,9 +155,9 @@ export default function App() {
             <p className="eyebrow">CROWN BILLIARDS · ЗАЛ</p>
             <h2 id="room-modal-title">{displayText(openedRoom.name)}</h2>
             <p className="room-modal-description">{displayText(openedRoom.description || "Описание этого зала скоро появится.")}</p>
+            <a className="gold-button room-modal-book" href="#booking" onClick={() => { setBookingRoomId(openedRoom.id); setOpenedRoom(null); }}>Забронировать этот зал <ArrowUpRight size={17} /></a>
             <div className="room-modal-facts"><span>Вместимость <b>до {openedRoom.capacity} гостей</b></span><span>Стоимость <b>{Number(openedRoom.hourly_rate).toLocaleString("ru-RU")} ₽ / час</b></span></div>
             {roomPhotos.length > 1 && <div className="room-photo-thumbs">{roomPhotos.map((url, index) => <button type="button" key={url + index} className={photoIndex === index ? "active" : ""} onClick={() => setPhotoIndex(index)}><img src={url} alt={"Миниатюра " + (index + 1)} /></button>)}</div>}
-            <a className="gold-button room-modal-book" href="#booking" onClick={() => { setOpenedRoom(null); window.setTimeout(() => document.getElementById("booking")?.scrollIntoView({ behavior: "smooth" }), 0); }}>Забронировать этот зал <ArrowUpRight size={17} /></a>
           </div>
         </section>
       </div>}
