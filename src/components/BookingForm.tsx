@@ -381,7 +381,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           {error && <pre className="form-alert" role="alert" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "left", fontSize: "12px", lineHeight: 1.55 }}>{error}</pre>}
           <div className="booking-wizard-actions">
             {step > 1 && <button type="button" className="booking-back" onClick={() => { setError(""); setStep((current) => current - 1); }}><ArrowLeft size={16} /> Назад</button>}
-            {step < 3 ? <button type="button" className="gold-button form-submit" onClick={continueStep} disabled={!supabase || (step === 1 && rooms.length === 0) || (step === 2 && (availabilityLoading || !selectedStartAt))}>Далее <ArrowRight size={17} /></button> : <button type="submit" className="gold-button form-submit" disabled={loading || !supabase}>{loading ? "Создаём заявку…" : "Отправить заявку"} <ArrowRight size={17} /></button>}
+            {step < 3 ? <button type="button" className="gold-button form-submit" onClick={continueStep} disabled={!supabase || (step === 1 && rooms.length === 0) || (step === 2 && (availabilityLoading || !selectedStartAt))}>Далее <ArrowRight size={17} /></button> : <button type="submit" className="gold-button form-submit" disabled={loading || !supabase}>{loading ? "Создаём заявку…" : "Перейти к оплате"} <ArrowRight size={17} /></button>}
           </div>
         </form>
       </>}
