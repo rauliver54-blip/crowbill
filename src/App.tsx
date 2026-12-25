@@ -22,6 +22,7 @@ export default function App() {
   const [openedRoom, setOpenedRoom] = useState<RoomCard | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [bookingRoomId, setBookingRoomId] = useState("");
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -34,7 +35,18 @@ export default function App() {
       supabase.from("site_content").select("key,value"),
     ]).then(([roomResult, textResult]) => {
       if (!alive) return;
-      if (!roomResult.error) setRooms(roomResult.data ?? []);
+      if (!roomResult.error) {
+        const loadedRooms = roomResult.data ?? [];
+        setRooms(loadedRooms);
+        const allRoomPhotos = loadedRooms.flatMap((room) => [room.image_url, ...(room.photos ?? [])])
+          .filter((url): url is string => Boolean(url));
+        const uniquePhotos = [...new Set(allRoomPhotos)];
+        for (let i = uniquePhotos.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [uniquePhotos[i], uniquePhotos[j]] = [uniquePhotos[j], uniquePhotos[i]];
+        }
+        setGalleryImages(uniquePhotos.slice(0, 3));
+      }
       if (!textResult.error) {
         const values: SiteText = {};
         for (const row of textResult.data ?? []) {
@@ -60,11 +72,12 @@ export default function App() {
       return { backgroundImage: `linear-gradient(0deg,#080c09aa,#080c0933), url(${JSON.stringify(parsed.href)})` };
     } catch { return undefined; }
   };
-  const galleryImages = [
+  const fallbackGalleryImages = [
     siteText.gallery_image_1 || "https://crookedcue.ca/mississauga/wp-content/uploads/photo-gallery/Crooked-Cue-Mississauga-Second-F-2.jpg?bwg=1669963853",
     siteText.gallery_image_2 || "https://www.sessionsbc.co.za/wp-content/uploads/2024/01/8P3A0106-Enhanced-NR-copy-copy-1.webp",
     siteText.gallery_image_3 || "https://s3-media0.fl.yelpcdn.com/bphoto/FXHXjutgp0ZkkSvAo5cVcg/l.jpg",
   ];
+  const clubGalleryImages = galleryImages.length > 0 ? galleryImages : fallbackGalleryImages;
 
   return (
     <main>
@@ -107,7 +120,7 @@ export default function App() {
                 <button type="button" className="room-card-open" onClick={() => { setOpenedRoom(room); setPhotoIndex(0); }} aria-label={"Подробнее о зале " + room.name}>
                 <div
                   className="room-image"
-                  style={imageStyle(room.image_url || room.photos?.[0] || galleryImages[index % galleryImages.length])}
+                  style={imageStyle(room.image_url || room.photos?.[0] || clubGalleryImages[index % clubGalleryImages.length])}
                 >
                   <span className="room-tag">CROWN · {String(index + 1).padStart(2, "0")}</span>
                   <span className="room-number">{String(index + 1).padStart(2, "0")}</span>
@@ -132,7 +145,7 @@ export default function App() {
 
       <section className="section gallery-section" id="gallery">
         <div className="section-heading"><div><p className="eyebrow">АТМОСФЕРА CROWN</p><h2>ПРОСТРАНСТВО <em>КЛУБА</em></h2></div><p>Детали, ради которых хочется возвращаться.</p></div>
-        <div className="gallery-grid">{galleryImages.map((url, index) => <div className="gallery-image" key={index} style={imageStyle(url)} aria-label={`Фотография клуба ${index + 1}`} />)}</div>
+        <div className="gallery-grid">{clubGalleryImages.map((url, index) => <div className="gallery-image" key={index} style={imageStyle(url)} aria-label={`Фотография клуба ${index + 1}`} />)}</div>
       </section>\n\n      <section className="booking-strip" id="booking">
         <div className="booking-intro"><p className="eyebrow">ВАШЕ ВРЕМЯ ЗА ИГРОЙ</p><h2>ЗАБРОНИРУЙТЕ <em>ЗАЛ</em></h2><p>Выберите зал, дату, время и дополнительные услуги. Зал бронируется целиком.</p></div>
         <BookingForm initialRoomId={bookingRoomId} />
@@ -141,14 +154,14 @@ export default function App() {
       <section className="section about-section" id="about">
         <div className="about-symbol"><Crown size={54} strokeWidth={1} /></div>
         <div className="about-copy-wrap"><p className="eyebrow">CROWN BILLIARDS</p>{siteText.about_title ? <h2 className="custom-about-title">{displayText(siteText.about_title)}</h2> : <h2>БОЛЬШЕ, ЧЕМ<br /><em>ПРОСТО ИГРА</em></h2>}<p className="about-copy">{displayText(aboutCopy)}</p></div>
-        <div className="about-photo" style={imageStyle(siteText.about_image_url || galleryImages[0])} /><div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
+        <div className="about-photo" style={imageStyle(siteText.about_image_url || clubGalleryImages[0])} /><div className="trust"><ShieldCheck /><span>БРОНИРОВАНИЕ<br />С ПОДТВЕРЖДЕНИЕМ</span></div>
       </section>
 
       {openedRoom && <div className="room-modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setOpenedRoom(null); }}>
         <section className="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
           <button type="button" className="room-modal-close" onClick={() => setOpenedRoom(null)} aria-label="Закрыть"><X /></button>
           <div className="room-modal-gallery">
-            {roomPhotos.length > 0 ? <img src={roomPhotos[Math.min(photoIndex, roomPhotos.length - 1)]} alt={"Фотография зала " + openedRoom.name} /> : <div className="room-modal-empty" style={imageStyle(galleryImages[0])} /> }
+            {roomPhotos.length > 0 ? <img src={roomPhotos[Math.min(photoIndex, roomPhotos.length - 1)]} alt={"Фотография зала " + openedRoom.name} /> : <div className="room-modal-empty" style={imageStyle(clubGalleryImages[0])} /> }
             {roomPhotos.length > 1 && <><button type="button" className="room-photo-prev" onClick={() => setPhotoIndex((i) => (i - 1 + roomPhotos.length) % roomPhotos.length)} aria-label="Предыдущее фото"><ChevronLeft /></button><button type="button" className="room-photo-next" onClick={() => setPhotoIndex((i) => (i + 1) % roomPhotos.length)} aria-label="Следующее фото"><ChevronRight /></button><span className="room-photo-count">{photoIndex + 1} / {roomPhotos.length}</span></>}
           </div>
           <div className="room-modal-content">
