@@ -31,7 +31,7 @@ export default function App() {
       supabase.from("rooms")
         .select("id,name,description,capacity,hourly_rate,image_url,photos")
         .eq("is_active", true)
-        .order("sort_order"),
+        .order("hourly_rate", { ascending: true }).order("name", { ascending: true }),
       supabase.from("site_content").select("key,value"),
     ]).then(([roomResult, textResult]) => {
       if (!alive) return;
