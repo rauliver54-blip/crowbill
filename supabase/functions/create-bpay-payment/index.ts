@@ -97,5 +97,64 @@ Deno.serve(async (req) => {
     console.error("Could not persist B PAY payment identifiers", saveError.code);
     return json(500, { error: "Платёж создан, но не удалось сохранить его данные. Не повторяйте оплату; обратитесь к администратору." });
   }
+
+  // Notify only for a newly created provider payment, after its identifiers are persisted.
+  const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  const ownerId = Deno.env.get("OWNER_TELEGRAM_ID");
+  if (botToken && ownerId) {
+    try {
+      const { data: booking } = await db.from("bookings")
+        .select("id,room_id,customer_name,customer_phone,starts_at,room_price,total_amount,deposit_amount,remaining_amount,property_deposit_amount")
+        .eq("public_code", row.booking_code).maybeSingle();
+      if (booking) {
+        const [{ data: room }, { data: services }] = await Promise.all([
+          db.from("rooms").select("name").eq("id", booking.room_id).maybeSingle(),
+          db.from("booking_services").select("service_name,quantity,line_total").eq("booking_id", booking.id),
+        ]);
+        const esc = (value: unknown) => String(value ?? "—")
+          .replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+        const money = (value: unknown) => `${Number(value ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽`;
+        const when = new Date(booking.starts_at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" });
+        const lines = [
+          "💳 <b>Создана новая оплата · B PAY</b>",
+          "",
+          `🔖 Бронь: <b>${esc(row.booking_code)}</b>`,
+          `🎱 Зал: ${esc(room?.name)}`,
+          `👤 Клиент: ${esc(booking.customer_name)}`,
+          `📞 Телефон: ${esc(booking.customer_phone)}`,
+          `📅 Дата и время: ${esc(when)}`,
+          "",
+          "<b>Состав полной стоимости:</b>",
+          `🎱 Аренда зала: ${money(booking.room_price)}`,
+          ...(services ?? []).map((item: any) => `• ${esc(item.service_name)} × ${item.quantity}: ${money(item.line_total)}`),
+          `🛡 Залог за имущество: ${money(booking.property_deposit_amount)}`,
+          `🧾 <b>Полная стоимость: ${money(booking.total_amount)}</b>`,
+          "",
+          `💵 <b>К оплате сейчас: ${money(row.amount)}</b>`,
+          `⏳ Остаток после предоплаты: ${money(booking.remaining_amount)}`,
+          "🟡 Статус: ожидает оплаты клиента.",
+        ];
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            chat_id: ownerId,
+            text: lines.join("\n"),
+            parse_mode: "HTML",
+            disable_web_page_preview: true,
+            reply_markup: { inline_keyboard: [
+              [{ text: "💳 Открыть платёжную ссылку", url: payment.payment_url }],
+              [{ text: "⚙️ Открыть бота", url: "https://t.me/Crowbiladmbot" }],
+            ] },
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+      }
+    } catch (notifyError) {
+      console.error("B PAY creation notification failed", notifyError);
+    }
+  }
+
   return json(200, { payment_url: payment.payment_url, public_id: payment.public_id });
 });
