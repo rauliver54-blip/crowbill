@@ -101,7 +101,7 @@ export default function App() {
           <p className="eyebrow"><span /> {displayText(heroEyebrow)}</p>
           {siteText.hero_title
             ? <h1 className="custom-hero-title">{displayText(siteText.hero_title)}</h1>
-            : <h1 className="hero-wide-title"><span>ИСКУССТВО</span><span><em>ТОЧНОГО УДАРА</em></span></h1>}
+            : <h1 className="hero-wide-title"><span>ИСКУССТВО</span><span><em>ТОЧНОГО</em></span><span><em>УДАРА</em></span></h1>}
           <p className="hero-copy">{displayText(heroCopy)}</p>
           <a className="gold-button" href="#booking">Выбрать зал <ArrowUpRight size={17} /></a>
         </div>
