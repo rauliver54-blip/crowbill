@@ -81,11 +81,26 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       if (!alive) return;
       if (invokeError || data?.error) {
         let detail = data?.error;
-        const response = (invokeError as any)?.context;
-        if (!detail && response instanceof Response) {
-          try { detail = (await response.clone().json())?.error; } catch { /* keep transport message */ }
+        const context = (invokeError as any)?.context;
+        if (!detail && context instanceof Response) {
+          try {
+            const payload = await context.clone().json();
+            detail = payload?.error || payload?.message || JSON.stringify(payload);
+          } catch {
+            try { detail = await context.clone().text(); } catch { /* keep transport message */ }
+          }
+        } else if (!detail && context instanceof Error) {
+          detail = context.message;
         }
-        setError(detail || invokeError?.message || "Не удалось загрузить свободное время.");
+        const diagnostic = [
+          invokeError?.name,
+          invokeError?.message,
+          context?.name,
+          context?.message,
+          typeof context === "string" ? context : "",
+        ].filter(Boolean).join(" · ");
+        console.error("CROWN availability request failed", { invokeError, context, data });
+        setError(detail || diagnostic || "Не удалось загрузить свободное время.");
         setAvailableSlots([]);
         return;
       }
