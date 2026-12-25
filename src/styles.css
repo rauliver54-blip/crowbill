@@ -474,3 +474,73 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 .room-card-book:hover{background:#c8a96a26;border-color:var(--gold);transform:translateY(-1px)}
 .room-card-book:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
 .room-modal-book{align-self:flex-start;margin:12px 0 4px;min-width:220px}
+
+
+/* Wide editorial hero banner */
+.hero{
+  min-height: min(860px, 100svh);
+  height: min(860px, 100svh);
+  padding: 132px 6.2% 76px;
+  align-items: center;
+  background-color: #050706;
+  background-image: linear-gradient(90deg,rgba(5,7,6,.97) 0%,rgba(5,7,6,.88) 58%,rgba(5,7,6,.58) 100%), var(--hero-image, url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=2200&q=85'));
+  background-position: center;
+  background-size: cover;
+}
+.hero-shade{
+  background: linear-gradient(180deg,#050706 0%,transparent 24%,transparent 72%,#050706 100%);
+}
+.hero-content{
+  width:100%;
+  max-width:none;
+  position:relative;
+  z-index:1;
+}
+.hero-content>.eyebrow{margin-bottom:clamp(24px,4vw,48px)}
+.hero h1.hero-wide-title{
+  width:100%;
+  max-width:none;
+  margin:0 0 clamp(24px,3vw,38px);
+  display:flex;
+  flex-direction:column;
+  gap:.02em;
+  font-size:clamp(54px,10.8vw,156px);
+  line-height:.84;
+  letter-spacing:-.085em;
+  font-weight:800;
+  text-wrap:nowrap;
+}
+.hero h1.hero-wide-title span{display:block;width:100%}
+.hero h1.hero-wide-title span:last-child{font-size:.79em;letter-spacing:-.075em}
+.hero h1.hero-wide-title em{font-style:normal;color:#d2b477}
+.hero-copy{
+  max-width:510px;
+  margin:0 0 30px;
+  color:#c4c7c0;
+}
+.hero:after{
+  right:2%;
+  top:20%;
+  width:min(38vw,500px);
+  opacity:.45;
+  border-color:#d9bd8010;
+  background:radial-gradient(circle,rgba(200,169,106,.07),rgba(24,60,48,.02) 48%,transparent 70%);
+}
+@media(max-width:760px){
+  .hero{
+    min-height:680px;
+    height:auto;
+    padding:145px 6% 80px;
+    background-image:linear-gradient(90deg,rgba(5,7,6,.96),rgba(5,7,6,.76)),url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=1400&q=80');
+  }
+  .hero h1.hero-wide-title{
+    font-size:clamp(43px,11.2vw,78px);
+    letter-spacing:-.075em;
+    text-wrap:wrap;
+  }
+  .hero h1.hero-wide-title span:last-child{font-size:.78em;letter-spacing:-.07em}
+  .hero-copy{max-width:390px;font-size:13px}
+}
+@media(max-width:390px){
+  .hero h1.hero-wide-title{font-size:clamp(39px,10.7vw,48px)}
+}
