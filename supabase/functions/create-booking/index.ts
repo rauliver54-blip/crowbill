@@ -143,8 +143,26 @@ Deno.serve(async (req) => {
     }
     if (error.code === "P0002") return json(409, { error: "The selected room or service is unavailable." }, corsHeaders);
     if (error.code === "22023") return json(400, { error: error.message }, corsHeaders);
-    console.error("create_booking failed", { code: error.code, message: error.message });
-    return json(500, { error: "Could not create booking" }, corsHeaders);
+    const diagnosticId = crypto.randomUUID();
+    console.error("create_booking failed", {
+      diagnosticId,
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    // Temporary, structured database diagnostics to identify production schema/RPC failures.
+    // No credentials or customer data are included in this response.
+    return json(500, {
+      error: "Could not create booking",
+      diagnostic_id: diagnosticId,
+      database_error: {
+        code: error.code ?? null,
+        message: error.message ?? null,
+        details: error.details ?? null,
+        hint: error.hint ?? null,
+      },
+    }, corsHeaders);
   }
 
   const booking = Array.isArray(data) ? data[0] : data;
