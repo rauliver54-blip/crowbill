@@ -1,11 +1,15 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const allowedOrigins = new Set(["https://crown-billiards.top", "https://www.crown-billiards.top", "http://localhost:5173"]);
-function headersFor(origin: string | null) {
+function headersFor(origin: string | null, requestedHeaders: string | null = null) {
+  const safeOrigin = origin && allowedOrigins.has(origin) ? origin : "https://crown-billiards.top";
+  const safeHeaders = "authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version";
   return {
-    "Access-Control-Allow-Origin": origin && allowedOrigins.has(origin) ? origin : "https://crown-billiards.top",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Origin": safeOrigin,
+    "Access-Control-Allow-Headers": requestedHeaders || safeHeaders,
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin, Access-Control-Request-Headers",
     "Content-Type": "application/json",
   };
 }
@@ -65,7 +69,7 @@ async function checkRateLimit(db: any, req: Request, bucket: string, limit: numb
 }
 
 Deno.serve(async (req) => {
-  const cors = headersFor(req.headers.get("origin"));
+  const cors = headersFor(req.headers.get("origin"), req.headers.get("access-control-request-headers"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" }, cors);
 
