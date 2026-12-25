@@ -73,19 +73,51 @@ Deno.serve(async (req) => {
     return json(502, { error: "Не удалось получить ответ B PAY. Платёж не следует создавать повторно автоматически; обратитесь к администратору для сверки." });
   }
 
-  let result: any;
-  try { result = await response.json(); } catch { result = null; }
+  // Read the provider response once. Log useful diagnostics, but never log credentials,
+  // payment URLs, full public IDs, card data, or customer information.
+  const rawProviderBody = await response.text();
+  let result: any = null;
+  try { result = rawProviderBody ? JSON.parse(rawProviderBody) : null; } catch { /* non-JSON response */ }
   const payment = result?.payment;
-  if (!response.ok || result?.ok !== true || !payment ||
-      typeof payment.public_id !== "string" ||
-      typeof payment.payment_url !== "string" ||
-      !payment.payment_url.startsWith("https://") ||
-      payment.order_id !== row.booking_code ||
-      payment.currency !== "RUB" ||
-      Number(payment.amount) !== Number(row.amount)) {
-    console.error("B PAY create rejected or returned unexpected data", response.status, result?.error ?? "invalid response");
+  const safeProviderDetails = {
+    http_status: response.status,
+    ok: response.ok,
+    content_type: response.headers.get("content-type"),
+    provider_ok: typeof result?.ok === "boolean" ? result.ok : null,
+    provider_error: typeof result?.error === "string" ? result.error.slice(0, 500) : null,
+    response_body_preview: rawProviderBody
+      ? rawProviderBody
+          .replace(/(bearer\\s+)[^\\s"\\']+/gi, "$1[REDACTED]")
+          .replace(/("(?:api[_-]?key|secret|token|authorization|payment_url|url|card|pan|cvv)"\\s*:\\s*)"(?:\\\\.|[^"\\\\])*"/gi, '$1"[REDACTED]"')
+          .slice(0, 2500)
+      : "[empty]",
+    expected: {
+      order_id_matches: payment?.order_id === row.booking_code,
+      currency_matches: payment?.currency === "RUB",
+      amount_matches: Number(payment?.amount) === Number(row.amount),
+      has_public_id: typeof payment?.public_id === "string" && payment.public_id.length > 0,
+      has_https_payment_url: typeof payment?.payment_url === "string" && payment.payment_url.startsWith("https://"),
+    },
+  };
+  const providerAccepted = response.ok && result?.ok === true && payment &&
+    typeof payment.public_id === "string" &&
+    typeof payment.payment_url === "string" &&
+    payment.payment_url.startsWith("https://") &&
+    payment.order_id === row.booking_code &&
+    payment.currency === "RUB" &&
+    Number(payment.amount) === Number(row.amount);
+  if (!providerAccepted) {
+    console.error("BPAY_CREATE_DIAGNOSTIC", JSON.stringify(safeProviderDetails));
     return json(502, { error: "B PAY не подтвердил создание платежа. Проверьте настройки проекта и обратитесь к администратору." });
   }
+  console.info("BPAY_CREATE_ACCEPTED", JSON.stringify({
+    http_status: response.status,
+    order_id_matches: true,
+    currency: payment.currency,
+    amount_matches: true,
+    has_public_id: true,
+    has_https_payment_url: true,
+  }));
 
   const { error: saveError } = await db.from("payments").update({
     provider: "bpay",
