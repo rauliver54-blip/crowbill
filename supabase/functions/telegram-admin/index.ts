@@ -188,7 +188,8 @@ const siteTextFields = [
   {key:"about_image_url",label:"Фотография раздела «О клубе»"},
   {key:"gallery_image_1",label:"Галерея — фотография 1"},
   {key:"gallery_image_2",label:"Галерея — фотография 2"},
-  {key:"gallery_image_3",label:"Галерея — фотография 3"}
+  {key:"gallery_image_3",label:"Галерея — фотография 3"},
+  {key:"low_amount_payment_url",label:"Действующий способ оплаты при сумме ниже 3000 ₽"}
 ] as const;
 function siteTextLabel(key:string){return siteTextFields.find(x=>x.key===key)?.label ?? key;}
 async function promptSiteText(chatId:number,userId:number,key:string){
@@ -440,8 +441,8 @@ Deno.serve(async (req) => {
         const key=String(session.field_name??"");
         const imageKeys=["hero_image_url","about_image_url","gallery_image_1","gallery_image_2","gallery_image_3"];
         const isImageKey=imageKeys.includes(key);
-        const value=text==="-" && ["address","phone",...imageKeys].includes(key)?"":text;
-        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:600;
+        const value=text==="-" && ["address","phone","low_amount_payment_url",...imageKeys].includes(key)?"":text;
+        const maxLength=key==="hero_title"||key==="about_title"?140:key==="hero_eyebrow"?80:key==="phone"?40:key==="address"?200:key==="low_amount_payment_url"?2048:600;
         if(!siteTextFields.some(x=>x.key===key)){await sendWizardRetry(chatId,fromId,"Поле не найдено. Откройте редактор заново.");return new Response("ok");}
         let savedValue=value;
         if(isImageKey && hasImage){
@@ -529,6 +530,7 @@ Deno.serve(async (req) => {
         [{text:"Поддержка",callback_data:"menu:support"}],
         [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
         [{text:"Способы оплаты",callback_data:"menu:payments"}],
+        [{text:"Действующий способ оплаты при сумме ниже 3000 ₽",callback_data:"payment:low-url"}],
         [{text:"Тексты сайта",callback_data:"menu:content"}],
         [{text:"Расписание клуба",callback_data:"menu:hours"}]
       ]);
@@ -551,6 +553,9 @@ Deno.serve(async (req) => {
       } else await answerCallback(callback.id,"Некорректное действие.");
     } else if (data === "menu:availability") {
       await editMessage(chatId,messageId,"<b>Свободное время</b>\nВыберите зал:",[[{text:"← Меню",callback_data:"menu:home"}],[{text:"Обновить список залов",callback_data:"av:rooms"}]]);
+      await answerCallback(callback.id);
+    } else if(data==="payment:low-url"){
+      await promptSiteText(chatId,fromId,"low_amount_payment_url");
       await answerCallback(callback.id);
     } else if(data==="menu:content"){
       const {data:rows,error}=await db.from("site_content").select("key,value");
@@ -874,6 +879,7 @@ Deno.serve(async (req) => {
       [{text:"Поддержка",callback_data:"menu:support"}],
       [{text:"Залы",callback_data:"menu:rooms"},{text:"Услуги",callback_data:"menu:services"}],
       [{text:"Способы оплаты",callback_data:"menu:payments"}],
+      [{text:"Действующий способ оплаты при сумме ниже 3000 ₽",callback_data:"payment:low-url"}],
       [{text:"Тексты сайта",callback_data:"menu:content"}],
       [{text:"Расписание клуба",callback_data:"menu:hours"}]
     ]
