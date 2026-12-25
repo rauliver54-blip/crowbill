@@ -564,3 +564,23 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
     padding-bottom:20px!important;
   }
 }
+
+
+/* Match the hero banner base and overlays to the site's global background */
+.hero{
+  background-color:#101411!important;
+  background-image:
+    linear-gradient(90deg,rgba(16,20,17,.97) 0%,rgba(16,20,17,.88) 58%,rgba(16,20,17,.58) 100%),
+    var(--hero-image,url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=2200&q=85'))!important;
+}
+.hero-shade{
+  background:linear-gradient(180deg,#101411 0%,transparent 24%,transparent 72%,#101411 100%)!important;
+}
+@media(max-width:760px){
+  .hero{
+    background-color:#101411!important;
+    background-image:
+      linear-gradient(90deg,rgba(16,20,17,.96),rgba(16,20,17,.76)),
+      url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=1400&q=80')!important;
+  }
+}
