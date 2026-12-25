@@ -594,3 +594,11 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
   color:var(--gold)!important;
   letter-spacing:-.035em!important;
 }
+
+/* Clearly visible hourly rate on every room card */
+.room-price{display:flex;align-items:baseline;gap:6px;margin-top:12px;color:#e8d4a5}
+.room-price strong{font-family:'Playfair Display',serif;font-size:clamp(23px,2.2vw,29px);font-weight:600;line-height:1.1;letter-spacing:-.4px}
+.room-price span{font-size:11px;color:#c7c9bd;letter-spacing:.4px}
+.room-info .room-capacity{display:block;margin-top:7px;color:#aeb7ad;font-size:10px}
+.room-info>div{min-width:0}
+@media(max-width:520px){.room-price strong{font-size:25px}.room-price{margin-top:10px}}
