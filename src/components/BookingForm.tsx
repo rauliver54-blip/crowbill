@@ -227,7 +227,40 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     });
     setLoading(false);
     if (invokeError || data?.error) {
-      setError(data?.error ?? "Не удалось отправить бронь. Проверьте соединение и попробуйте снова.");
+      let responseStatus = "";
+      let responseBody = "";
+      const context = (invokeError as any)?.context;
+      if (context instanceof Response) {
+        responseStatus = `HTTP ${context.status} ${context.statusText}`.trim();
+        try {
+          const raw = await context.clone().text();
+          try { responseBody = JSON.stringify(JSON.parse(raw), null, 2); }
+          catch { responseBody = raw; }
+        } catch (readError) {
+          responseBody = readError instanceof Error ? readError.message : String(readError);
+        }
+      } else if (context && typeof context === "object") {
+        responseStatus = context.status ? `HTTP ${context.status} ${context.statusText ?? ""}`.trim() : "";
+        try { responseBody = JSON.stringify(context, null, 2); } catch { responseBody = String(context); }
+      } else if (typeof context === "string") {
+        responseBody = context;
+      }
+      const message = [
+        data?.error ?? "Не удалось отправить бронь.",
+        "",
+        "ТЕХНИЧЕСКИЕ ДЕТАЛИ",
+        "Функция: create-booking",
+        `Зал ID: ${roomId}`,
+        `Дата и время: ${startsAt.toISOString()}`,
+        `Продолжительность: ${duration} мин.`,
+        `Время ошибки: ${new Date().toISOString()}`,
+        `Тип ошибки: ${invokeError?.name ?? "HTTPError"}`,
+        `Сообщение: ${invokeError?.message ?? data?.error ?? "нет"}`,
+        responseStatus,
+        responseBody,
+      ].filter(Boolean).join("\\n");
+      console.error("CROWN create-booking diagnostic", { invokeError, context, data, roomId, startsAt: startsAt.toISOString(), duration });
+      setError(message);
       return;
     }
     setBooking(data);
