@@ -467,3 +467,10 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
  .booking-back{min-height:46px;padding:0 13px}
 }
 @media(prefers-reduced-motion:reduce){.booking-step{animation:none}.booking-progress-step>span,.booking-progress-track i,.booking-room-choice,.booking-duration-options button,.booking-time-options button{transition:none}}
+
+
+/* Compact room-card booking action */
+.room-card-book{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;padding:9px 14px;border:1px solid #c8a96a88;border-radius:3px;background:#c8a96a12;color:#e4c98e;text-decoration:none;font-size:10px;letter-spacing:.4px;transition:background .2s,border-color .2s,transform .2s}
+.room-card-book:hover{background:#c8a96a26;border-color:var(--gold);transform:translateY(-1px)}
+.room-card-book:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.room-modal-book{align-self:flex-start;margin:12px 0 4px;min-width:220px}
