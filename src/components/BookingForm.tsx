@@ -17,6 +17,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const [rooms, setRooms] = useState<Room[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [lowAmountPaymentUrl, setLowAmountPaymentUrl] = useState("");
   const [step, setStep] = useState(1);
   const [roomId, setRoomId] = useState("");
   const [date, setDate] = useState("");
@@ -44,7 +45,8 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       supabase.from("rooms").select("id,name,capacity,hourly_rate,description").eq("is_active", true).order("sort_order"),
       supabase.from("services").select("id,name,price,unit").eq("is_active", true).order("sort_order"),
       supabase.from("payment_methods").select("id,title,instructions,payment_url,requisites").eq("is_active", true).order("sort_order"),
-    ]).then(([roomResult, serviceResult, methodResult]) => {
+      supabase.from("site_content").select("value").eq("key", "low_amount_payment_url").maybeSingle(),
+    ]).then(([roomResult, serviceResult, methodResult, paymentUrlResult]) => {
       if (!alive) return;
       if (roomResult.error) setError("Не удалось загрузить список залов.");
       else {
@@ -54,6 +56,8 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       if (serviceResult.error || methodResult.error) setError("Не удалось загрузить дополнительные данные.");
       setServices(serviceResult.data ?? []);
       setMethods(methodResult.data ?? []);
+      const configuredUrl = paymentUrlResult.data?.value?.text;
+      setLowAmountPaymentUrl(typeof configuredUrl === "string" && configuredUrl.startsWith("https://") ? configuredUrl : "");
     });
     return () => { alive = false; };
   }, []);
@@ -265,6 +269,13 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       return;
     }
     setBooking(data);
+    if (Number(data.deposit_amount) < 3000) {
+      if (lowAmountPaymentUrl) {
+        window.location.assign(lowAmountPaymentUrl);
+        return;
+      }
+      setError("Ссылка действующего способа оплаты для суммы ниже 3000 ₽ не настроена. Свяжитесь с администратором клуба.");
+    }
     setSelectedPaymentMethodId(methods[0]?.id ?? "");
     setPaymentSubmitted(false);
   }
@@ -406,21 +417,8 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
             {bpaySubmitting ? "Создаём платёж..." : `Оплатить ${Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽ через B PAY`} <span>↗</span>
           </button>
         </div>}
-        {Number(booking.deposit_amount) < 3000 && methods.length > 0 && !paymentSubmitted && <div className="payment-choices">
-          <p><b>Выберите способ предоплаты</b></p>
-          {methods.map((method) => <label className="payment-instruction" key={method.id}>
-            <span><input type="radio" name="payment_method" checked={selectedPaymentMethodId === method.id} onChange={() => setSelectedPaymentMethodId(method.id)} /> <b>{method.title}</b></span>
-            {method.instructions && <p>{method.instructions}</p>}
-            {method.payment_url && <a href={method.payment_url} target="_blank" rel="noreferrer">Перейти к оплате ↗</a>}
-            {method.requisites && <p>{method.requisites}</p>}
-          </label>)}
-          <button type="button" className="gold-button form-submit" onClick={submitPayment} disabled={!selectedPaymentMethodId || paymentSubmitting}>
-            {paymentSubmitting ? "Отправка..." : "Я оплатил — отправить на проверку"} <span>↗</span>
-          </button>
-          <p className="form-hint">Эта кнопка только передаёт администратору заявку на проверку. Бронь подтвердится после фактической проверки поступления денег.</p>
-        </div>}
         {paymentSubmitted && <p className="payment-pending">Заявка на проверку оплаты отправлена. Бронь ожидает подтверждения администратора.</p>}
-        {Number(booking.deposit_amount) < 3000 && methods.length === 0 && <p className="form-hint">Способы ручной оплаты пока не настроены. Свяжитесь с администратором, назвав код брони.</p>}
+        {Number(booking.deposit_amount) < 3000 && !lowAmountPaymentUrl && <p className="form-hint">Ссылка для оплаты пока не настроена. Свяжитесь с администратором, назвав код брони {booking.booking_code}.</p>}
         {error && <p className="form-alert" role="alert">{error}</p>}
       </section>}
     </div>
