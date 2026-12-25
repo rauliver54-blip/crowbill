@@ -245,7 +245,16 @@ async function showEntityCard(chatId:number,messageId:number,table:WizardTable,i
     `Инструкция: ${escapeHtml(item.instructions??"")}\nСсылка: ${escapeHtml(item.payment_url??"—")}\nРеквизиты: ${escapeHtml(item.requisites??"—")}`;
   const fields=wizardFields[table];
   const keyboard=fields.map(field=>[{text:`Изменить: ${field.label}`,callback_data:`field:${table==="rooms"?"r":table==="services"?"s":"p"}:${id}:${field.key}`}]);
-  if(table==="rooms") keyboard.push([{text:"Фотографии зала",callback_data:`roomphotos:manage:${id}`}]);
+  if(table==="rooms") {
+    const {data:orderedRooms}=await db.from("rooms").select("id,sort_order").order("sort_order").order("created_at");
+    const position=(orderedRooms??[]).findIndex((room:any)=>room.id===id);
+    keyboard.push([
+      {text:"↑ Выше",callback_data:`roomorder:up:${id}`},
+      {text:"↓ Ниже",callback_data:`roomorder:down:${id}`}
+    ]);
+    keyboard.push([{text:`Позиция: ${position>=0?position+1:"—"} из ${(orderedRooms??[]).length}`,callback_data:"menu:rooms"}]);
+    keyboard.push([{text:"Фотографии зала",callback_data:`roomphotos:manage:${id}`}]);
+  }
   keyboard.push([{text:item.is_active?"Выключить":"Включить",callback_data:`toggle:${table}:${id}`}]);
   keyboard.push([{text:"← К списку",callback_data:`menu:${table==="payment_methods"?"payments":table}`}]);
   await editMessage(chatId,messageId,`<b>${escapeHtml(label)}</b>\nСтатус: ${item.is_active?"🟢 включено":"⚪ выключено"}\n${details}`,keyboard);
@@ -581,6 +590,35 @@ Deno.serve(async (req) => {
       const match=data.match(/^item:(rooms|services|payment_methods):([0-9a-f-]{36})$/i);
       if(!match) await answerCallback(callback.id,"Некорректная запись.");
       else {await showEntityCard(chatId,messageId,match[1] as WizardTable,match[2]);await answerCallback(callback.id);}
+    } else if (data.startsWith("roomorder:")) {
+      const match=data.match(/^roomorder:(up|down):([0-9a-f-]{36})$/i);
+      if(!match) await answerCallback(callback.id,"Некорректная команда изменения порядка.");
+      else {
+        const direction=match[1],roomId=match[2];
+        const {data:orderedRooms,error:orderError}=await db.from("rooms")
+          .select("id,sort_order,created_at").order("sort_order").order("created_at");
+        if(orderError||!orderedRooms) await answerCallback(callback.id,"Не удалось загрузить порядок залов.");
+        else {
+          const currentIndex=orderedRooms.findIndex((room:any)=>room.id===roomId);
+          const targetIndex=currentIndex+(direction==="up"?-1:1);
+          if(currentIndex<0) await answerCallback(callback.id,"Зал не найден.");
+          else if(targetIndex<0||targetIndex>=orderedRooms.length) await answerCallback(callback.id,"Зал уже на этой границе списка.");
+          else {
+            const reordered=[...orderedRooms];
+            [reordered[currentIndex],reordered[targetIndex]]=[reordered[targetIndex],reordered[currentIndex]];
+            let failed=false;
+            for(let index=0;index<reordered.length;index++){
+              const {error:updateError}=await db.from("rooms").update({sort_order:index+1}).eq("id",reordered[index].id);
+              if(updateError){failed=true;break;}
+            }
+            if(failed) await answerCallback(callback.id,"Не удалось сохранить порядок. Повторите попытку.");
+            else {
+              await showEntityCard(chatId,messageId,"rooms",roomId);
+              await answerCallback(callback.id,"Порядок залов обновлён.");
+            }
+          }
+        }
+      }
     } else if (data.startsWith("field:")) {
       const match=data.match(/^field:(r|s|p):([0-9a-f-]{36}):([a-z_]+)$/i);
       if(!match) await answerCallback(callback.id,"Некорректное поле.");
