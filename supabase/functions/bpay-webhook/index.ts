@@ -14,7 +14,10 @@ function hexBytes(value: string): Uint8Array | null {
 }
 async function hmacHex(secret: string, raw: Uint8Array): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, raw));
+  // Copy into a definite ArrayBuffer to satisfy the WebCrypto BufferSource type.
+  const signingData = new ArrayBuffer(raw.byteLength);
+  new Uint8Array(signingData).set(raw);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, signingData));
 }
 function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
