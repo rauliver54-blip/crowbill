@@ -476,11 +476,11 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 .room-modal-book{align-self:flex-start;margin:12px 0 4px;min-width:220px}
 
 
-/* Wide editorial hero banner */
+/* Wide editorial hero banner — content-sized, no empty black screen */
 .hero{
-  min-height: min(860px, 100svh);
-  height: min(860px, 100svh);
-  padding: 132px 6.2% 76px;
+  min-height: 0;
+  height: auto;
+  padding: 132px 6.2% 54px;
   align-items: center;
   background-color: #050706;
   background-image: linear-gradient(90deg,rgba(5,7,6,.97) 0%,rgba(5,7,6,.88) 58%,rgba(5,7,6,.58) 100%), var(--hero-image, url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=2200&q=85'));
@@ -528,9 +528,9 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 }
 @media(max-width:760px){
   .hero{
-    min-height:680px;
+    min-height:0;
     height:auto;
-    padding:145px 6% 80px;
+    padding:112px 6% 46px;
     background-image:linear-gradient(90deg,rgba(5,7,6,.96),rgba(5,7,6,.76)),url('https://images.unsplash.com/photo-1606921231106-f108f2e7b7e7?auto=format&fit=crop&w=1400&q=80');
   }
   .hero h1.hero-wide-title{
