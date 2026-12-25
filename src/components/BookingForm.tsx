@@ -9,7 +9,7 @@ type Booking = { booking_code: string; total_amount: number; deposit_amount: num
 
 const durations = [60, 90, 120, 150, 180, 240, 300, 360];
 
-export default function BookingForm() {
+export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: string }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -43,7 +43,7 @@ export default function BookingForm() {
       if (roomResult.error) setError("Не удалось загрузить список залов.");
       else {
         setRooms(roomResult.data ?? []);
-        setRoomId(roomResult.data?.[0]?.id ?? "");
+        setRoomId(initialRoomId && roomResult.data?.some((room) => room.id === initialRoomId) ? initialRoomId : roomResult.data?.[0]?.id ?? "");
       }
       if (serviceResult.error || methodResult.error) setError("Не удалось загрузить дополнительные данные.");
       setServices(serviceResult.data ?? []);
@@ -51,6 +51,13 @@ export default function BookingForm() {
     });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    if (initialRoomId && rooms.some((room) => room.id === initialRoomId)) {
+      setRoomId(initialRoomId);
+      setStep(1);
+    }
+  }, [initialRoomId, rooms]);
 
   useEffect(() => {
     if (!supabase || !roomId || !date) {
