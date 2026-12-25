@@ -29,7 +29,7 @@ create table public.rooms (
   capacity integer not null default 2 check (capacity > 0),
   hourly_rate numeric(10,2) not null default 0 check (hourly_rate >= 0),
   image_url text,
-  photos jsonb not null default '[]'::jsonb check (jsonb_typeof(photos) = 'array'),
+  photos text[] not null default '{}'::text[],
   is_active boolean not null default false,
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
