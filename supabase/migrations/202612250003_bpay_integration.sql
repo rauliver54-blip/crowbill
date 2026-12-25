@@ -171,7 +171,7 @@ begin
     end if;
   end if;
 
-  select status::text into v_booking.status from public.bookings where id = v_booking.id;
+  select * into v_booking from public.bookings where id = v_booking.id;
   return query select false, v_booking.public_code, v_booking.status::text, v_outcome;
 end;
 $$;
