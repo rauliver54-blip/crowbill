@@ -159,21 +159,30 @@ Deno.serve(async (req) => {
       ]);
       const timezone = String(timezoneRow?.value?.timezone ?? "Europe/Moscow");
       const when = start.toLocaleString("ru-RU",{timeZone:timezone});
+      const money = (value: unknown) => `${Number(value ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽`;
+      const { data: bookingCost } = await supabase.from("bookings")
+        .select("room_price,property_deposit_amount")
+        .eq("id", booking.booking_id).maybeSingle();
       const message = [
-        "CROWN BILLIARDS · Новая бронь",
-        `Код: ${booking.booking_code}`,
-        `Зал: ${room?.name ?? roomId}`,
-        `Клиент: ${name.trim()}`,
-        `Телефон: ${phone.trim()}`,
-        `Начало: ${when}`,
-        `Длительность: ${duration} мин.`,
-        ...(bookingServices?.length ? ["Услуги:", ...bookingServices.map((item: any) => `• ${item.service_name} × ${item.quantity} — ${item.line_total} ₽`)] : []),
-        `Залог за имущество (50% от 2 000 ₽): 1 000 ₽`,
-        `Итого: ${booking.total_amount} ₽`,
-        `Предоплата 70%: ${booking.deposit_amount} ₽`,
-        `Остаток на месте: ${Number(booking.total_amount) - Number(booking.deposit_amount)} ₽`,
-        `Комментарий: ${String(payload.customer_note ?? "").trim() || "—"}`,
-        "Статус: ожидает предоплаты.",
+        "🎱 <b>CROWN BILLIARDS · Новая бронь</b>",
+        "",
+        `🔖 Код брони: <b>${booking.booking_code}</b>`,
+        `🏠 Зал: ${room?.name ?? roomId}`,
+        `👤 Клиент: ${name.trim()}`,
+        `📞 Телефон: ${phone.trim()}`,
+        `📅 Дата и время: ${when}`,
+        `⏱ Длительность: ${duration} мин.`,
+        "",
+        "<b>Состав полной стоимости:</b>",
+        `🎱 Аренда зала: ${money(bookingCost?.room_price)}`,
+        ...(bookingServices?.length ? bookingServices.map((item: any) => `• ${item.service_name} × ${item.quantity}: ${money(item.line_total)}`) : []),
+        `🛡 Залог за имущество: ${money(bookingCost?.property_deposit_amount ?? 1000)}`,
+        `🧾 <b>Полная стоимость: ${money(booking.total_amount)}</b>`,
+        "",
+        `💵 <b>Предоплата 70%: ${money(booking.deposit_amount)}</b>`,
+        `⏳ Остаток к оплате в клубе: ${money(Number(booking.total_amount) - Number(booking.deposit_amount))}`,
+        `📝 Комментарий: ${String(payload.customer_note ?? "").trim() || "—"}`,
+        "🟡 Статус: ожидает предоплату.",
       ].filter(Boolean).join("\n");
       const notification = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`,{
         method:"POST",
@@ -181,6 +190,7 @@ Deno.serve(async (req) => {
         body:JSON.stringify({
           chat_id:ownerId,
           text:message,
+          parse_mode:"HTML",
           reply_markup:{inline_keyboard:[[{text:"Открыть панель управления",url:"https://t.me/Crowbiladmbot"}]]},
         }),
         signal: AbortSignal.timeout(5000),
