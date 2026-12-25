@@ -1,15 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const allowedOrigins = new Set(["https://crown-billiards.top", "https://www.crown-billiards.top", "http://localhost:5173"]);
-function headersFor(origin: string | null, requestedHeaders: string | null = null) {
-  const safeOrigin = origin && allowedOrigins.has(origin) ? origin : "https://crown-billiards.top";
-  const safeHeaders = "authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version";
+function headersFor() {
+  // This endpoint returns public availability only and does not use cookie credentials.
+  // Allow browser clients from the production domain, www alias, and deployment previews.
   return {
-    "Access-Control-Allow-Origin": safeOrigin,
-    "Access-Control-Allow-Headers": requestedHeaders || safeHeaders,
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
-    "Vary": "Origin, Access-Control-Request-Headers",
     "Content-Type": "application/json",
   };
 }
@@ -71,7 +69,7 @@ async function checkRateLimit(db: any, req: Request, bucket: string, limit: numb
 Deno.serve(async (req) => {
   const requestId = crypto.randomUUID();
   const origin = req.headers.get("origin");
-  const cors = headersFor(origin, req.headers.get("access-control-request-headers"));
+  const cors = headersFor();
   console.log("availability request", { requestId, method: req.method, origin, url: new URL(req.url).pathname });
   try {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
