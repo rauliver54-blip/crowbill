@@ -730,7 +730,7 @@ Deno.serve(async (req) => {
       if(viewMatch){
         const code=viewMatch[1];
         const {data:b,error}=await db.from("bookings")
-          .select("id,public_code,room_id,customer_name,customer_phone,starts_at,ends_at,duration_minutes,status,room_price,services_total,total_amount,deposit_amount,remaining_amount,customer_note,admin_note")
+          .select("id,public_code,room_id,customer_name,customer_phone,starts_at,ends_at,duration_minutes,status,room_price,services_total,property_deposit_amount,total_amount,deposit_amount,remaining_amount,customer_note,admin_note")
           .eq("public_code",code).maybeSingle();
         if(error||!b) await answerCallback(callback.id,"Бронь не найдена.");
         else {
@@ -751,7 +751,7 @@ Deno.serve(async (req) => {
             `Телефон: ${escapeHtml(b.customer_phone)}`,
             `Начало: ${escapeHtml(when)} · ${b.duration_minutes} мин.`,
             `Статус: ${escapeHtml(bookingStatusLabel(b.status))}`,
-            `Стоимость зала: ${b.room_price} ₽ · услуги: ${b.services_total} ₽`,
+            `Стоимость зала: ${b.room_price} ₽ · услуги: ${b.services_total} ₽ · залог за имущество: ${Number(b.property_deposit_amount ?? 0)} ₽`,
             `Итого: ${b.total_amount} ₽ · предоплата: ${b.deposit_amount} ₽ · остаток: ${b.remaining_amount} ₽`,
             `Доп. услуги:\n${servicesText}`,
             `Платежи:\n${paymentsText}`,
