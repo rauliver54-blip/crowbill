@@ -78,6 +78,7 @@ create table public.bookings (
   status public.booking_status not null default 'pending_payment',
   room_price numeric(10,2) not null check (room_price >= 0),
   services_total numeric(10,2) not null default 0 check (services_total >= 0),
+  property_deposit_amount numeric(10,2) not null default 0 check (property_deposit_amount >= 0),
   total_amount numeric(10,2) not null check (total_amount >= 0),
   deposit_amount numeric(10,2) not null check (deposit_amount >= 0),
   remaining_amount numeric(10,2) not null check (remaining_amount >= 0),
@@ -89,7 +90,7 @@ create table public.bookings (
   check (ends_at > starts_at),
   check (ends_at - starts_at = make_interval(mins => duration_minutes)),
   check (deposit_amount + remaining_amount = total_amount),
-  check (deposit_amount = round(total_amount * 0.50, 2))
+  check (deposit_amount = round(total_amount * 0.70, 2))
 );
 
 -- A room is the resource being booked in full. Overlapping active reservations
@@ -249,6 +250,7 @@ declare
   v_ends_at timestamptz;
   v_room_price numeric(10,2);
   v_services_total numeric(10,2) := 0;
+  v_property_deposit numeric(10,2) := 1000;
   v_total numeric(10,2);
   v_deposit numeric(10,2);
   v_booking public.bookings%rowtype;
@@ -301,18 +303,18 @@ begin
     v_services_total := v_services_total + v_line_total;
   end loop;
 
-  v_total := v_room_price + v_services_total;
-  v_deposit := round(v_total * 0.50, 2);
+  v_total := v_room_price + v_services_total + v_property_deposit;
+  v_deposit := round(v_total * 0.70, 2);
 
   insert into public.bookings (
     room_id, customer_name, customer_phone, customer_telegram,
     starts_at, ends_at, duration_minutes, status,
-    room_price, services_total, total_amount, deposit_amount,
+    room_price, services_total, property_deposit_amount, total_amount, deposit_amount,
     remaining_amount, hold_expires_at, customer_note
   ) values (
     p_room_id, trim(p_customer_name), trim(p_customer_phone), nullif(trim(p_customer_telegram), ''),
     p_starts_at, v_ends_at, p_duration_minutes, 'pending_payment',
-    v_room_price, v_services_total, v_total, v_deposit,
+    v_room_price, v_services_total, v_property_deposit, v_total, v_deposit,
     v_total - v_deposit, v_hold, coalesce(p_customer_note, '')
   ) returning * into v_booking;
 
