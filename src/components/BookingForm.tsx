@@ -80,33 +80,68 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     }).then(async ({ data, error: invokeError }) => {
       if (!alive) return;
       if (invokeError || data?.error) {
-        let detail = data?.error;
         const context = (invokeError as any)?.context;
-        if (!detail && context instanceof Response) {
+        let responseBody = "";
+        let responseStatus = "";
+        if (context instanceof Response) {
+          responseStatus = `HTTP ${context.status} ${context.statusText}`.trim();
           try {
-            const payload = await context.clone().json();
-            detail = payload?.error || payload?.message || JSON.stringify(payload);
-          } catch {
-            try { detail = await context.clone().text(); } catch { /* keep transport message */ }
+            const raw = await context.clone().text();
+            try { responseBody = JSON.stringify(JSON.parse(raw), null, 2); }
+            catch { responseBody = raw; }
+          } catch (readError) {
+            responseBody = readError instanceof Error ? readError.message : String(readError);
           }
-        } else if (!detail && context instanceof Error) {
-          detail = context.message;
+        } else if (context && typeof context === "object") {
+          responseStatus = context.status ? `HTTP ${context.status} ${context.statusText ?? ""}`.trim() : "";
+          try { responseBody = JSON.stringify(context, null, 2); } catch { responseBody = String(context); }
+        } else if (typeof context === "string") {
+          responseBody = context;
         }
+
         const diagnostic = [
-          invokeError?.name,
-          invokeError?.message,
-          context?.name,
-          context?.message,
-          typeof context === "string" ? context : "",
-        ].filter(Boolean).join(" · ");
-        console.error("CROWN availability request failed", { invokeError, context, data });
-        setError(detail || diagnostic || "Не удалось загрузить свободное время.");
+          "Не удалось загрузить свободное время.",
+          "",
+          "ТЕХНИЧЕСКИЕ ДЕТАЛИ",
+          `Функция: availability`,
+          `Адрес функции: ${String(import.meta.env.VITE_SUPABASE_URL ?? "не задан").replace(/\\/$/, "")}/functions/v1/availability`,
+          `Зал ID: ${roomId}`,
+          `Дата: ${date}`,
+          `Продолжительность: ${duration} мин.`,
+          `Время ошибки: ${new Date().toISOString()}`,
+          `Соединение браузера: ${typeof navigator !== "undefined" && navigator.onLine ? "онлайн" : "офлайн"}`,
+          `Тип ошибки: ${invokeError?.name ?? "нет данных"}`,
+          `Сообщение SDK: ${invokeError?.message ?? data?.error ?? "нет"}`,
+          responseStatus ? `Статус ответа: ${responseStatus}` : "",
+          responseBody ? `Тело ответа:\n${responseBody}` : "",
+          "",
+          "Если указано «Load failed» без HTTP-статуса, браузер не получил доступный ответ. Возможные причины: сетевой сбой, CORS или недоступность Edge Function."
+        ].filter(Boolean).join("\\n");
+        console.error("CROWN availability diagnostic", { invokeError, context, data, roomId, date, duration, responseStatus, responseBody });
+        setError(diagnostic);
         setAvailableSlots([]);
         return;
       }
       const slots = Array.isArray(data?.slots) ? data.slots : [];
       setAvailableSlots(slots);
       setSelectedStartAt(slots[0]?.starts_at ?? "");
+    }).catch((requestError) => {
+      if (!alive) return;
+      const diagnostic = [
+        "Не удалось выполнить запрос availability.",
+        "",
+        `Тип ошибки: ${requestError?.name ?? "неизвестно"}`,
+        `Сообщение: ${requestError?.message ?? String(requestError)}`,
+        `Зал ID: ${roomId}`,
+        `Дата: ${date}`,
+        `Продолжительность: ${duration} мин.`,
+        `Время: ${new Date().toISOString()}`,
+        "",
+        "Запрос не вернул нормальный ответ. Проверьте сеть, CORS и доступность Supabase Edge Function."
+      ].join("\\n");
+      console.error("CROWN availability transport failure", requestError);
+      setError(diagnostic);
+      setAvailableSlots([]);
     }).finally(() => {
       if (alive) setAvailabilityLoading(false);
     });
@@ -265,7 +300,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
             <div><span>Текущая сумма</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong></div>
             <small>Включая 1 000 ₽ залога за имущество · предоплата 70%: {upfrontAmount.toLocaleString("ru-RU")} ₽</small>
           </div>
-          {error && <p className="form-alert" role="alert">{error}</p>}
+          {error && <pre className="form-alert" role="alert" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "left", fontSize: "12px", lineHeight: 1.55 }}>{error}</pre>}
           <div className="booking-wizard-actions">
             {step > 1 && <button type="button" className="booking-back" onClick={() => { setError(""); setStep((current) => current - 1); }}><ArrowLeft size={16} /> Назад</button>}
             {step < 3 ? <button type="button" className="gold-button form-submit" onClick={continueStep} disabled={!supabase || (step === 1 && rooms.length === 0) || (step === 2 && (availabilityLoading || !selectedStartAt))}>Далее <ArrowRight size={17} /></button> : <button type="submit" className="gold-button form-submit" disabled={loading || !supabase}>{loading ? "Создаём заявку…" : "Отправить заявку"} <ArrowRight size={17} /></button>}
