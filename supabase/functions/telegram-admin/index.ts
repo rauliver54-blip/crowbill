@@ -450,7 +450,8 @@ Deno.serve(async (req) => {
           catch(error) { await sendWizardRetry(chatId,fromId,error instanceof Error?error.message:"Не удалось загрузить фотографию."); return new Response("ok"); }
         } else if(isImageKey && text!=="-"){
           await sendWizardRetry(chatId,fromId,"Отправьте само изображение ответом на это сообщение (фото или файл), либо «-» для сброса.");return new Response("ok");
-        } else if(!value && !["address","phone",...imageKeys].includes(key)){await sendWizardRetry(chatId,fromId,"Текст не должен быть пустым.");return new Response("ok");}
+        } else if(!value && !["address","phone","low_amount_payment_url",...imageKeys].includes(key)){await sendWizardRetry(chatId,fromId,"Текст не должен быть пустым.");return new Response("ok");}
+        else if(key==="low_amount_payment_url" && value){try{const parsedUrl=new URL(value);if(parsedUrl.protocol!=="https:")throw new Error("https required");}catch{await sendWizardRetry(chatId,fromId,"Нужна корректная ссылка, начинающаяся с https://. Для отключения отправьте «-».");return new Response("ok");}}
         else if(value.length>maxLength){await sendWizardRetry(chatId,fromId,`Текст слишком длинный. Лимит: ${maxLength} символов.`);return new Response("ok");}
         const {error}=await db.from("site_content").upsert({key,value:{text:savedValue},updated_at:new Date().toISOString()},{onConflict:"key"});
         await db.from("admin_wizard_sessions").delete().eq("telegram_user_id",fromId);
