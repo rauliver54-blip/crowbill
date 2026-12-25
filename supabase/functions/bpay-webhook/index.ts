@@ -45,6 +45,7 @@ Deno.serve(async (req) => {
   if (!["payment.success", "payment.failed", "qr.ready"].includes(event) || (headerEvent && headerEvent !== event)) {
     return reply(400, { error: "Unsupported or inconsistent event" });
   }
+  if (event === "qr.ready") return reply(200, { ok: true, ignored: true });
   const data = payload?.data;
   if (!data || typeof data.public_id !== "string" || typeof data.order_id !== "string" ||
       typeof data.amount !== "number" || typeof data.currency !== "string" || typeof data.status !== "string") {
