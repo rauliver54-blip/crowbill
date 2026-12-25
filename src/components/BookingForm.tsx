@@ -75,7 +75,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     setError("");
     setAvailableSlots([]);
     setSelectedStartAt("");
-    const availabilityUrl = `${String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\\/$/, "")}/functions/v1/availability`;
+    const availabilityUrl = new URL("/functions/v1/availability", String(import.meta.env.VITE_SUPABASE_URL ?? "")).toString();
     const availabilityKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? "");
     fetch(availabilityUrl, {
       method: "POST",
