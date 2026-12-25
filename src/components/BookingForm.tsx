@@ -104,7 +104,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           "",
           "ТЕХНИЧЕСКИЕ ДЕТАЛИ",
           `Функция: availability`,
-          `Адрес функции: ${String(import.meta.env.VITE_SUPABASE_URL ?? "не задан").replace(/\\/$/, "")}/functions/v1/availability`,
+          `Адрес функции: ${String(import.meta.env.VITE_SUPABASE_URL ?? "не задан").replace(/\/$/, "")}/functions/v1/availability`,
           `Зал ID: ${roomId}`,
           `Дата: ${date}`,
           `Продолжительность: ${duration} мин.`,
