@@ -289,7 +289,40 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     });
     setBpaySubmitting(false);
     if (invokeError || data?.error || typeof data?.payment_url !== "string") {
-      setError(data?.error ?? invokeError?.message ?? "Не удалось создать платёж B PAY. Не повторяйте попытку, если платёж мог быть создан; обратитесь к администратору.");
+      let responseStatus = "";
+      let responseBody = "";
+      const context = (invokeError as any)?.context;
+      if (context instanceof Response) {
+        responseStatus = `HTTP ${context.status} ${context.statusText}`.trim();
+        try {
+          const raw = await context.clone().text();
+          try { responseBody = JSON.stringify(JSON.parse(raw), null, 2); }
+          catch { responseBody = raw; }
+        } catch (readError) {
+          responseBody = readError instanceof Error ? readError.message : String(readError);
+        }
+      } else if (context && typeof context === "object") {
+        responseStatus = context.status ? `HTTP ${context.status} ${context.statusText ?? ""}`.trim() : "";
+        try { responseBody = JSON.stringify(context, null, 2); } catch { responseBody = String(context); }
+      } else if (typeof context === "string") {
+        responseBody = context;
+      }
+      const diagnostic = [
+        data?.error ?? "Не удалось создать платёж B PAY.",
+        "",
+        "ТЕХНИЧЕСКИЕ ДЕТАЛИ",
+        "Функция: create-bpay-payment",
+        `Бронь: ${booking.booking_code}`,
+        `Время: ${new Date().toISOString()}`,
+        `Тип ошибки: ${invokeError?.name ?? "HTTPError"}`,
+        `Сообщение SDK: ${invokeError?.message ?? data?.error ?? "нет"}`,
+        responseStatus,
+        responseBody,
+        "",
+        "Не повторяйте оплату, пока администратор не проверит статус платежа."
+      ].filter(Boolean).join("\\n");
+      console.error("CROWN B PAY diagnostic", { invokeError, context, data, responseStatus, responseBody, bookingCode: booking.booking_code });
+      setError(diagnostic);
       return;
     }
     if (!data.payment_url.startsWith("https://")) {
