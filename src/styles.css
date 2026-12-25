@@ -544,3 +544,23 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 @media(max-width:390px){
   .hero h1.hero-wide-title{font-size:clamp(39px,10.7vw,48px)}
 }
+
+
+/* Final hero sizing: background ends directly after banner content */
+.hero{
+  height:auto!important;
+  min-height:0!important;
+  align-items:flex-start!important;
+  padding-top:132px!important;
+  padding-bottom:24px!important;
+}
+.hero-content{flex:0 0 auto}
+.hero-foot{display:none!important}
+@media(max-width:760px){
+  .hero{
+    height:auto!important;
+    min-height:0!important;
+    padding-top:112px!important;
+    padding-bottom:20px!important;
+  }
+}
