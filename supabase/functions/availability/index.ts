@@ -7,7 +7,7 @@ function headersFor(origin: string | null, requestedHeaders: string | null = nul
   return {
     "Access-Control-Allow-Origin": safeOrigin,
     "Access-Control-Allow-Headers": requestedHeaders || safeHeaders,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin, Access-Control-Request-Headers",
     "Content-Type": "application/json",
@@ -75,7 +75,9 @@ Deno.serve(async (req) => {
   console.log("availability request", { requestId, method: req.method, origin, url: new URL(req.url).pathname });
   try {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method !== "POST") return json(405, { error: "Method not allowed" }, cors);
+  if (req.method !== "GET" && req.method !== "POST") {
+    return json(405, { error: "Method not allowed", request_id: requestId, received_method: req.method }, cors);
+  }
 
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -86,15 +88,25 @@ Deno.serve(async (req) => {
   if (allowed === null) return json(503, { error: "Availability service is temporarily unavailable." }, cors);
   if (!allowed) return json(429, { error: "Too many availability requests. Please wait a moment." }, { ...cors, "Retry-After": "60" });
 
-  const parsed = await readJsonLimited(req, 4000);
-  if ("error" in parsed) {
-    return parsed.error === "too_large"
-      ? json(413, { error: "Request is too large" }, cors)
-      : json(400, { error: "Invalid JSON body" }, cors);
-  }
-  const body = parsed.value as Record<string, unknown>;
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return json(400, { error: "Invalid JSON body" }, cors);
+  let body: Record<string, unknown>;
+  if (req.method === "GET") {
+    const query = new URL(req.url).searchParams;
+    body = {
+      room_id: query.get("room_id"),
+      local_date: query.get("local_date"),
+      duration_minutes: query.has("duration_minutes") ? Number(query.get("duration_minutes")) : null,
+    };
+  } else {
+    const parsed = await readJsonLimited(req, 4000);
+    if ("error" in parsed) {
+      return parsed.error === "too_large"
+        ? json(413, { error: "Request is too large" }, cors)
+        : json(400, { error: "Invalid JSON body" }, cors);
+    }
+    if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) {
+      return json(400, { error: "Invalid JSON body" }, cors);
+    }
+    body = parsed.value as Record<string, unknown>;
   }
 
   const roomId = body.room_id;
@@ -103,7 +115,16 @@ Deno.serve(async (req) => {
   if (typeof roomId !== "string" || !/^[0-9a-f-]{36}$/i.test(roomId) ||
       typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       typeof duration !== "number" || !Number.isInteger(duration)) {
-    return json(400, { error: "Invalid availability request" }, cors);
+    return json(400, {
+      error: "Invalid availability request",
+      request_id: requestId,
+      received_method: req.method,
+      received_parameters: {
+        room_id: typeof roomId === "string" ? "present" : "missing or invalid",
+        local_date: typeof date === "string" ? date : "missing or invalid",
+        duration_minutes: typeof duration === "number" ? duration : "missing or invalid",
+      },
+    }, cors);
   }
 
   const { data, error } = await db.rpc("get_room_availability", {
