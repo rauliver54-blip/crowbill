@@ -27,6 +27,15 @@ Deno.serve(async (req) => {
   }
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",").map((value) => value.trim()).filter(Boolean).at(-1);
+  const identity = req.headers.get("cf-connecting-ip")?.trim() || req.headers.get("x-real-ip")?.trim() || forwarded || "unknown";
+  const { data: rateAllowed, error: rateError } = await db.rpc("consume_api_rate_limit", {
+    p_bucket: "create-bpay-payment", p_identity: identity, p_limit: 5, p_window_seconds: 600,
+  });
+  if (rateError) return json(503, { error: "Payment service is temporarily unavailable" });
+  if (rateAllowed !== true) return new Response(JSON.stringify({ error: "Слишком много попыток оплаты. Подождите несколько минут." }), {
+    status: 429, headers: { ...cors, "Retry-After": "600" },
+  });
   const { data: prepared, error: prepareError } = await db.rpc("prepare_bpay_payment", {
     p_booking_code: body.booking_code.trim(),
   });
@@ -75,7 +84,6 @@ Deno.serve(async (req) => {
       payment.currency !== "RUB" ||
       Number(payment.amount) !== Number(row.amount)) {
     console.error("B PAY create rejected or returned unexpected data", response.status, result?.error ?? "invalid response");
-    await db.from("payments").update({ provider_status: "CREATE_FAILED" }).eq("id", row.payment_id).eq("provider_status", "REQUESTING");
     return json(502, { error: "B PAY не подтвердил создание платежа. Проверьте настройки проекта и обратитесь к администратору." });
   }
 
