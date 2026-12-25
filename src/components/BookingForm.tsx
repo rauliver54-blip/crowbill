@@ -101,7 +101,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const selectedRoom = rooms.find((room) => room.id === roomId);
   const roomCost = useMemo(() => selectedRoom ? Number(selectedRoom.hourly_rate) * duration / 60 : 0, [selectedRoom, duration]);
   const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
-  const estimate = roomCost + serviceCost + PROPERTY_DEPOSIT;
+  const estimate = selectedRoom ? roomCost + serviceCost + PROPERTY_DEPOSIT : 0;
   const upfrontAmount = Math.round(estimate * DEPOSIT_RATE * 100) / 100;
   const remainingAmount = estimate - upfrontAmount;
   const clubDateParts = new Intl.DateTimeFormat("en-CA", {
@@ -112,7 +112,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const selectedSlot = availableSlots.find((slot) => slot.starts_at === selectedStartAt);
 
   useEffect(() => {
-    if (step > 1 && !booking) requestAnimationFrame(() => wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if ((step > 1 && !booking) || booking) requestAnimationFrame(() => wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }, [step, booking]);
 
   function continueStep() {
