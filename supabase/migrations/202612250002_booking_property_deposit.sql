@@ -14,7 +14,8 @@ begin
       from pg_constraint
      where conrelid = 'public.bookings'::regclass
        and contype = 'c'
-       and pg_get_constraintdef(oid) like '%deposit_amount = round(total_amount * 0.50%'
+       and pg_get_constraintdef(oid) ilike '%deposit_amount%'
+       and pg_get_constraintdef(oid) ilike '%0.50%'
   loop
     execute format('alter table public.bookings drop constraint %I', c.conname);
   end loop;
