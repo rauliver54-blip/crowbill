@@ -76,6 +76,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     setAvailableSlots([]);
     setSelectedStartAt("");
     supabase.functions.invoke("availability", {
+      method: "POST",
       body: { room_id: roomId, local_date: date, duration_minutes: duration },
     }).then(async ({ data, error: invokeError }) => {
       if (!alive) return;
