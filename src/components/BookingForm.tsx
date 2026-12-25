@@ -75,9 +75,33 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     setError("");
     setAvailableSlots([]);
     setSelectedStartAt("");
-    supabase.functions.invoke("availability", {
+    const availabilityUrl = `${String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\\/$/, "")}/functions/v1/availability`;
+    const availabilityKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? "");
+    fetch(availabilityUrl, {
       method: "POST",
-      body: { room_id: roomId, local_date: date, duration_minutes: duration },
+      mode: "cors",
+      redirect: "error",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": availabilityKey,
+        "Authorization": `Bearer ${availabilityKey}`,
+      },
+      body: JSON.stringify({ room_id: roomId, local_date: date, duration_minutes: duration }),
+    }).then(async (response) => {
+      let responseData: any = {};
+      try { responseData = await response.json(); } catch { responseData = {}; }
+      return {
+        data: responseData,
+        error: response.ok ? null : {
+          name: "AvailabilityHttpError",
+          message: responseData?.error ?? `HTTP ${response.status} ${response.statusText}`,
+          context: new Response(JSON.stringify(responseData), {
+            status: response.status,
+            statusText: response.statusText,
+            headers: { "Content-Type": "application/json" },
+          }),
+        },
+      };
     }).then(async ({ data, error: invokeError }) => {
       if (!alive) return;
       if (invokeError || data?.error) {
