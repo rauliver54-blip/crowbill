@@ -33,6 +33,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const [booking, setBooking] = useState<Booking | null>(null);
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState("");
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [bpaySubmitting, setBpaySubmitting] = useState(false);
   const [paymentSubmitted, setPaymentSubmitted] = useState(false);
   const wizardRef = useRef<HTMLDivElement>(null);
 
@@ -268,6 +269,25 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     setPaymentSubmitted(false);
   }
 
+  async function startBpayPayment() {
+    if (!supabase || !booking || Number(booking.deposit_amount) < 3000) return;
+    setBpaySubmitting(true);
+    setError("");
+    const { data, error: invokeError } = await supabase.functions.invoke("create-bpay-payment", {
+      body: { booking_code: booking.booking_code },
+    });
+    setBpaySubmitting(false);
+    if (invokeError || data?.error || typeof data?.payment_url !== "string") {
+      setError(data?.error ?? invokeError?.message ?? "Не удалось создать платёж B PAY. Не повторяйте попытку, если платёж мог быть создан; обратитесь к администратору.");
+      return;
+    }
+    if (!data.payment_url.startsWith("https://")) {
+      setError("B PAY вернул некорректную ссылку оплаты. Обратитесь к администратору.");
+      return;
+    }
+    window.location.assign(data.payment_url);
+  }
+
   async function submitPayment() {
     if (!supabase || !booking || !selectedPaymentMethodId) return;
     setPaymentSubmitting(true);
@@ -379,7 +399,14 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
         </div>
         <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
         <p>Для оплаты и подтверждения бронирования свяжитесь с администратором клуба и назовите код заявки.</p>
-        {methods.length > 0 && !paymentSubmitted && <div className="payment-choices">
+        {Number(booking.deposit_amount) >= 3000 && !paymentSubmitted && <div className="payment-choices">
+          <p><b>Онлайн-оплата через B PAY</b></p>
+          <p>После перехода на защищённую страницу B PAY оплатите предоплату. Бронь подтвердится автоматически после получения и проверки уведомления от платёжной системы.</p>
+          <button type="button" className="gold-button form-submit" onClick={startBpayPayment} disabled={bpaySubmitting}>
+            {bpaySubmitting ? "Создаём платёж..." : `Оплатить ${Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽ через B PAY`} <span>↗</span>
+          </button>
+        </div>}
+        {Number(booking.deposit_amount) < 3000 && methods.length > 0 && !paymentSubmitted && <div className="payment-choices">
           <p><b>Выберите способ предоплаты</b></p>
           {methods.map((method) => <label className="payment-instruction" key={method.id}>
             <span><input type="radio" name="payment_method" checked={selectedPaymentMethodId === method.id} onChange={() => setSelectedPaymentMethodId(method.id)} /> <b>{method.title}</b></span>
@@ -393,7 +420,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           <p className="form-hint">Эта кнопка только передаёт администратору заявку на проверку. Бронь подтвердится после фактической проверки поступления денег.</p>
         </div>}
         {paymentSubmitted && <p className="payment-pending">Заявка на проверку оплаты отправлена. Бронь ожидает подтверждения администратора.</p>}
-        {methods.length === 0 && <p className="form-hint">Способы оплаты пока не настроены. Свяжитесь с администратором, назвав код брони.</p>}
+        {Number(booking.deposit_amount) < 3000 && methods.length === 0 && <p className="form-hint">Способы ручной оплаты пока не настроены. Свяжитесь с администратором, назвав код брони.</p>}
         {error && <p className="form-alert" role="alert">{error}</p>}
       </section>}
     </div>
