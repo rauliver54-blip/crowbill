@@ -29,6 +29,7 @@ create table public.rooms (
   capacity integer not null default 2 check (capacity > 0),
   hourly_rate numeric(10,2) not null default 0 check (hourly_rate >= 0),
   image_url text,
+  photos jsonb not null default '[]'::jsonb check (jsonb_typeof(photos) = 'array'),
   is_active boolean not null default false,
   sort_order integer not null default 0,
   created_at timestamptz not null default now(),
@@ -1053,7 +1054,7 @@ $$;
 create table if not exists public.admin_wizard_sessions (
   telegram_user_id bigint primary key references public.admin_users(telegram_user_id) on delete cascade,
   chat_id bigint not null,
-  entity_table text not null check (entity_table in ('rooms','services','payment_methods','site_content')),
+  entity_table text not null check (entity_table in ('rooms','services','payment_methods','site_content','room_photos')),
   action text not null check (action in ('create','edit')),
   entity_id uuid,
   field_name text,
