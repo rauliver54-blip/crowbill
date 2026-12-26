@@ -1,0 +1,203 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const allowedOrigins = new Set([
+  "https://crown-billiards.top",
+  "https://www.crown-billiards.top",
+  "http://localhost:5173",
+]);
+
+function cors(origin: string | null) {
+  return {
+    "Access-Control-Allow-Origin": origin && allowedOrigins.has(origin) ? origin : "https://crown-billiards.top",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+  };
+}
+
+function json(status: number, body: unknown, headers: Record<string, string>) {
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+async function parseBody(req: Request) {
+  const raw = await req.text();
+  if (raw.length > 5000) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function clientIp(req: Request): string | null {
+  const candidates = [
+    req.headers.get("cf-connecting-ip"),
+    req.headers.get("x-real-ip"),
+    req.headers.get("x-forwarded-for")?.split(",")[0],
+  ];
+  for (const candidate of candidates) {
+    const value = candidate?.trim().slice(0, 64);
+    if (value && /^[0-9a-fA-F:.]{3,64}$/.test(value) && (value.includes(".") || value.includes(":"))) return value;
+  }
+  return null;
+}
+
+function describeUserAgent(ua: string) {
+  const device = /iPad|Tablet|PlayBook|Silk/i.test(ua) ? "Планшет"
+    : /Mobile|iPhone|Android.*Mobile/i.test(ua) ? "Телефон" : "Компьютер";
+  const os = /iPhone|iPad|iPod/i.test(ua) ? "iOS/iPadOS"
+    : /Android/i.test(ua) ? "Android"
+    : /Windows/i.test(ua) ? "Windows"
+    : /Mac OS X|Macintosh/i.test(ua) ? "macOS"
+    : /Linux/i.test(ua) ? "Linux" : "Не определена";
+  const browser = /Edg\//i.test(ua) ? "Microsoft Edge"
+    : /Firefox\//i.test(ua) ? "Firefox"
+    : /Chrome\//i.test(ua) ? "Chrome"
+    : /Safari\//i.test(ua) && !/Chrome\//i.test(ua) ? "Safari" : "Другой/не определён";
+  return { device, os, browser };
+}
+
+function cleanText(value: unknown, max: number): string {
+  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
+}
+
+function escapeHtml(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+async function notifyAdmins(db: any, message: string) {
+  const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
+  if (!botToken) return;
+  const { data: admins, error } = await db.from("admin_users")
+    .select("telegram_user_id").eq("is_active", true);
+  if (error) {
+    console.error("Site analytics admin lookup failed", error.code);
+    return;
+  }
+  const ids = [...new Set((admins ?? []).map((item: any) => Number(item.telegram_user_id)).filter(Number.isSafeInteger))];
+  const ownerId = Number(Deno.env.get("OWNER_TELEGRAM_ID") ?? "");
+  if (Number.isSafeInteger(ownerId) && ownerId > 0 && !ids.includes(ownerId)) ids.push(ownerId);
+
+  await Promise.all(ids.map(async (chatId) => {
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: message,
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+        }),
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!response.ok) console.error("Site analytics Telegram notification failed", response.status);
+    } catch (error) {
+      console.error("Site analytics Telegram notification failed", error);
+    }
+  }));
+}
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("origin");
+  const headers = cors(origin);
+  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  if (req.method !== "POST") return json(405, { error: "Method not allowed" }, headers);
+  if (!origin || !allowedOrigins.has(origin)) return json(403, { error: "Origin not allowed" }, headers);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceRoleKey) return json(503, { error: "Analytics is not configured" }, headers);
+
+  const payload = await parseBody(req);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return json(400, { error: "Invalid request" }, headers);
+
+  const visitorId = cleanText(payload.visitor_id, 36);
+  const eventType = cleanText(payload.event_type, 40);
+  if (!/^[0-9a-f-]{36}$/i.test(visitorId) ||
+      !/^(page_view|click|field_change|form_submit|navigation|page_exit)$/.test(eventType)) {
+    return json(400, { error: "Invalid event" }, headers);
+  }
+
+  const pagePath = cleanText(payload.page_path, 300);
+  if (!pagePath.startsWith("/") || pagePath.startsWith("//")) return json(400, { error: "Invalid page path" }, headers);
+  const label = cleanText(payload.element_label, 140);
+  const referrer = cleanText(payload.referrer, 500);
+  const ua = cleanText(req.headers.get("user-agent"), 500);
+  const { device, os, browser } = describeUserAgent(ua);
+  const ip = clientIp(req);
+
+  const rawMetadata = payload.metadata && typeof payload.metadata === "object" && !Array.isArray(payload.metadata)
+    ? payload.metadata : {};
+  const metadata = {
+    target_tag: cleanText(rawMetadata.target_tag, 24),
+    target_id: cleanText(rawMetadata.target_id, 80),
+    target_class: cleanText(rawMetadata.target_class, 120),
+    input_type: cleanText(rawMetadata.input_type, 24),
+    viewport: cleanText(rawMetadata.viewport, 32),
+    screen: cleanText(rawMetadata.screen, 32),
+    language: cleanText(rawMetadata.language, 24),
+    timezone: cleanText(rawMetadata.timezone, 64),
+  };
+
+  const db = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const rateKey = ip ?? visitorId;
+  const { data: allowed, error: rateError } = await db.rpc("consume_api_rate_limit", {
+    p_bucket: "site-analytics",
+    p_identity: rateKey,
+    p_limit: 300,
+    p_window_seconds: 60,
+  });
+  if (rateError) {
+    console.error("Site analytics rate limit failed", rateError.code);
+    return json(503, { error: "Analytics temporarily unavailable" }, headers);
+  }
+  if (allowed !== true) return json(429, { error: "Too many events" }, headers);
+
+  const row = {
+    visitor_id: visitorId,
+    event_type: eventType,
+    element_label: label || null,
+    page_path: pagePath,
+    referrer: referrer || null,
+    ip_address: ip,
+    user_agent: ua || null,
+    device_type: device,
+    operating_system: os,
+    browser,
+    metadata,
+  };
+  const { data: saved, error: insertError } = await db.from("site_analytics_events")
+    .insert(row).select("id,created_at").single();
+  if (insertError || !saved) {
+    console.error("Site analytics insert failed", insertError?.code);
+    return json(500, { error: "Could not save event" }, headers);
+  }
+
+  const time = new Date(saved.created_at).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" });
+  const eventNames: Record<string, string> = {
+    page_view: "Посещение сайта",
+    click: "Нажатие",
+    field_change: "Изменение поля формы",
+    form_submit: "Отправка формы",
+    navigation: "Переход по разделу",
+    page_exit: "Выход со страницы",
+  };
+  const details = [
+    "📡 <b>CROWN BILLIARDS · Событие сайта</b>",
+    "",
+    `⚡ Действие: <b>${escapeHtml(eventNames[eventType] ?? eventType)}</b>`,
+    label ? `🎯 Элемент: ${escapeHtml(label)}` : "",
+    `📄 Страница: <code>${escapeHtml(pagePath)}</code>`,
+    `🕒 Время: ${escapeHtml(time)}`,
+    `🆔 Посетитель: <code>${escapeHtml(visitorId.slice(0, 8))}</code>`,
+    `📱 Устройство: ${escapeHtml(device)}`,
+    `💻 ОС: ${escapeHtml(os)}`,
+    `🌐 Браузер: ${escapeHtml(browser)}`,
+    `📐 Экран: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
+    `🌍 IP: <code>${escapeHtml(ip ?? "не удалось определить")}</code>`,
+    referrer ? `🔗 Источник: ${escapeHtml(referrer)}` : "",
+  ].filter(Boolean).join("\n");
+  await notifyAdmins(db, details);
+
+  return json(202, { accepted: true, event_id: saved.id }, headers);
+});
