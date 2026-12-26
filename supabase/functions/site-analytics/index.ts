@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
   const visitorId = cleanText(payload.visitor_id, 36);
   const eventType = cleanText(payload.event_type, 40);
   if (!/^[0-9a-f-]{36}$/i.test(visitorId) ||
-      !/^(page_view|click|field_change|form_submit|navigation|page_exit)$/.test(eventType)) {
+      !/^(page_view|click|field_change|form_submit|navigation|page_exit|booking_step|booking_created|payment_started)$/.test(eventType)) {
     return json(400, { error: "Invalid event" }, headers);
   }
 
@@ -133,6 +133,15 @@ Deno.serve(async (req) => {
     screen: cleanText(rawMetadata.screen, 32),
     language: cleanText(rawMetadata.language, 24),
     timezone: cleanText(rawMetadata.timezone, 64),
+    booking_step: cleanText(rawMetadata.booking_step, 80),
+    room_name: cleanText(rawMetadata.room_name, 120),
+    booking_date: cleanText(rawMetadata.booking_date, 20),
+    start_time: cleanText(rawMetadata.start_time, 20),
+    duration_minutes: Number.isFinite(Number(rawMetadata.duration_minutes)) ? Number(rawMetadata.duration_minutes) : null,
+    services: cleanText(rawMetadata.services, 300),
+    total_amount: Number.isFinite(Number(rawMetadata.total_amount)) ? Number(rawMetadata.total_amount) : null,
+    deposit_amount: Number.isFinite(Number(rawMetadata.deposit_amount)) ? Number(rawMetadata.deposit_amount) : null,
+    remaining_amount: Number.isFinite(Number(rawMetadata.remaining_amount)) ? Number(rawMetadata.remaining_amount) : null,
   };
 
   const db = createClient(supabaseUrl, serviceRoleKey, {
@@ -178,6 +187,9 @@ Deno.serve(async (req) => {
     form_submit: "Отправка формы",
     navigation: "Переход по разделу",
     page_exit: "Выход со страницы",
+    booking_step: "Шаг бронирования",
+    booking_created: "Бронирование создано",
+    payment_started: "Переход к оплате",
   };
   const elementDetails = [
     metadata.target_tag ? `Тег: <code>${escapeHtml(metadata.target_tag)}</code>` : "",
@@ -203,6 +215,19 @@ Deno.serve(async (req) => {
     `Операционная система: ${escapeHtml(os)}`,
     `Браузер: ${escapeHtml(browser)}`,
     `Размер экрана: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
+    ...(eventType === "booking_step" || eventType === "booking_created" || eventType === "payment_started" ? [
+      "",
+      "<b>🎱 ДАННЫЕ БРОНИРОВАНИЯ</b>",
+      metadata.booking_step ? `Этап: ${escapeHtml(metadata.booking_step)}` : "",
+      metadata.room_name ? `Зал: ${escapeHtml(metadata.room_name)}` : "",
+      metadata.booking_date ? `Дата: ${escapeHtml(metadata.booking_date)}` : "",
+      metadata.start_time ? `Начало: ${escapeHtml(metadata.start_time)}` : "",
+      metadata.duration_minutes !== null ? `Продолжительность: ${metadata.duration_minutes} мин.` : "",
+      metadata.services ? `Дополнительные услуги: ${escapeHtml(metadata.services)}` : "",
+      metadata.total_amount !== null ? `<b>Полная стоимость: ${metadata.total_amount.toLocaleString("ru-RU")} ₽</b>` : "Полная стоимость: ещё не рассчитана",
+      metadata.deposit_amount !== null ? `Предоплата: ${metadata.deposit_amount.toLocaleString("ru-RU")} ₽` : "",
+      metadata.remaining_amount !== null ? `Остаток: ${metadata.remaining_amount.toLocaleString("ru-RU")} ₽` : "",
+    ].filter(Boolean) : []),
     "",
     `Посетитель: <code>${escapeHtml(visitorId.slice(0, 8))}</code>`,
     "<i>IP-адрес не собирается приложением</i>",
