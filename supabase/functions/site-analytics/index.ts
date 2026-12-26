@@ -25,18 +25,6 @@ async function parseBody(req: Request) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function clientIp(req: Request): string | null {
-  const candidates = [
-    req.headers.get("cf-connecting-ip"),
-    req.headers.get("x-real-ip"),
-    req.headers.get("x-forwarded-for")?.split(",")[0],
-  ];
-  for (const candidate of candidates) {
-    const value = candidate?.trim().slice(0, 64);
-    if (value && /^[0-9a-fA-F:.]{3,64}$/.test(value) && (value.includes(".") || value.includes(":"))) return value;
-  }
-  return null;
-}
 
 function describeUserAgent(ua: string) {
   const device = /iPad|Tablet|PlayBook|Silk/i.test(ua) ? "Планшет"
@@ -122,7 +110,6 @@ Deno.serve(async (req) => {
   const referrer = cleanText(payload.referrer, 500);
   const ua = cleanText(req.headers.get("user-agent"), 500);
   const { device, os, browser } = describeUserAgent(ua);
-  const ip = clientIp(req);
 
   const rawMetadata = payload.metadata && typeof payload.metadata === "object" && !Array.isArray(payload.metadata)
     ? payload.metadata : {};
@@ -140,10 +127,10 @@ Deno.serve(async (req) => {
   const db = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const rateKey = ip ?? visitorId;
+  // Rate-limit by the random, session-scoped visitor ID; never read or store IP headers.
   const { data: allowed, error: rateError } = await db.rpc("consume_api_rate_limit", {
     p_bucket: "site-analytics",
-    p_identity: rateKey,
+    p_identity: visitorId,
     p_limit: 300,
     p_window_seconds: 60,
   });
@@ -159,7 +146,6 @@ Deno.serve(async (req) => {
     element_label: label || null,
     page_path: pagePath,
     referrer: referrer || null,
-    ip_address: ip,
     user_agent: ua || null,
     device_type: device,
     operating_system: os,
@@ -194,7 +180,6 @@ Deno.serve(async (req) => {
     `💻 ОС: ${escapeHtml(os)}`,
     `🌐 Браузер: ${escapeHtml(browser)}`,
     `📐 Экран: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
-    `🌍 IP: <code>${escapeHtml(ip ?? "не удалось определить")}</code>`,
     referrer ? `🔗 Источник: ${escapeHtml(referrer)}` : "",
   ].filter(Boolean).join("\n");
   await notifyAdmins(db, details);
