@@ -606,3 +606,6 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 
 /* Analytics disclosure */
 footer .privacy-notice{flex-basis:100%;max-width:820px;font-size:9px;line-height:1.6;letter-spacing:.1px;color:#7f897f}
+
+.support-message p a{color:#e7c982;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;overflow-wrap:anywhere}
+.support-message p a:hover{color:#fff0c6}
