@@ -35,15 +35,15 @@ function describeUserAgent(ua: string) {
     : /Windows/i.test(ua) ? "Windows"
     : /Mac OS X|Macintosh/i.test(ua) ? "macOS"
     : /Linux/i.test(ua) ? "Linux" : "Не определена";
-  const browser = /Edg\\//i.test(ua) ? "Microsoft Edge"
-    : /Firefox\\//i.test(ua) ? "Firefox"
-    : /Chrome\\//i.test(ua) ? "Chrome"
-    : /Safari\\//i.test(ua) && !/Chrome\\//i.test(ua) ? "Safari" : "Другой/не определён";
+  const browser = /Edg\//i.test(ua) ? "Microsoft Edge"
+    : /Firefox\//i.test(ua) ? "Firefox"
+    : /Chrome\//i.test(ua) ? "Chrome"
+    : /Safari\//i.test(ua) && !/Chrome\//i.test(ua) ? "Safari" : "Другой/не определён";
   return { device, os, browser };
 }
 
 function cleanText(value: unknown, max: number): string {
-  return typeof value === "string" ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, max) : "";
+  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
 }
 
 function escapeHtml(value: string) {
@@ -192,7 +192,7 @@ Deno.serve(async (req) => {
     `🌐 Браузер: ${escapeHtml(browser)}`,
     `📐 Экран: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
     referrer ? `🔗 Источник: ${escapeHtml(referrer)}` : "",
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   await notifyAdmins(db, details);
 
   return json(202, { accepted: true, event_id: saved.id }, headers);
