@@ -4,6 +4,25 @@ import { supabase } from "../lib/supabase";
 
 type SupportMessage = { id: string; sender: "visitor" | "admin"; body: string; created_at: string };
 
+function renderMessageBody(body: string) {
+  const urlPattern = /https?:\/\/[^\\s<>"']+/gi;
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const match of body.matchAll(urlPattern)) {
+    const rawUrl = match[0];
+    const index = match.index ?? 0;
+    const trailing = rawUrl.match(/[),.!?;:]+$/)?.[0] ?? "";
+    const url = trailing ? rawUrl.slice(0, -trailing.length) : rawUrl;
+    if (!url) continue;
+    if (index > cursor) nodes.push(body.slice(cursor, index));
+    nodes.push(<a key={`url-${index}`} href={url} target="_blank" rel="noopener noreferrer">{url}</a>);
+    if (trailing) nodes.push(trailing);
+    cursor = index + rawUrl.length;
+  }
+  if (cursor < body.length) nodes.push(body.slice(cursor));
+  return nodes.length ? nodes : body;
+}
+
 function newToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
@@ -104,7 +123,7 @@ export default function SupportWidget() {
           {messages.length === 0 && <div className="support-welcome"><span>Здравствуйте!</span><p>Напишите нам — администратор клуба ответит прямо здесь.</p></div>}
           {messages.map((message) => <div className={`support-message ${message.sender === "visitor" ? "is-visitor" : "is-admin"}`} key={message.id}>
             <span>{message.sender === "visitor" ? "Вы" : "CROWN BILLIARDS"}</span>
-            <p>{message.body}</p>
+            <p>{renderMessageBody(message.body)}</p>
             <time>{new Date(message.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</time>
           </div>)}
           {status === "loading" && <p className="support-state">Подключаем чат…</p>}
