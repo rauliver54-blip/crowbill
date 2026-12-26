@@ -58,7 +58,7 @@ function safePagePath(): string {
 function getElementLabel(element: Element): string {
   try {
     const explicit = element.getAttribute("aria-label") || element.getAttribute("title");
-    if (explicit) return explicit.trim().replace(/\\s+/g, " ").slice(0, 140);
+    if (explicit) return explicit.trim().replace(/\s+/g, " ").slice(0, 140);
     const text = element instanceof HTMLInputElement && element.type !== "button" && element.type !== "submit"
       ? (element.getAttribute("placeholder") || element.getAttribute("name") || element.id)
       : (element.textContent || "");
@@ -86,9 +86,9 @@ export function trackSiteEvent(
   eventType: string,
   elementLabel = "",
   metadata: AnalyticsMetadata = {},
-): void {
+): Promise<void> {
   try {
-    if (!supabase || typeof window === "undefined") return;
+    if (!supabase || typeof window === "undefined") return Promise.resolve();
 
     const payload = {
       visitor_id: getVisitorId(),
@@ -107,7 +107,7 @@ export function trackSiteEvent(
       },
     };
 
-    void supabase.functions.invoke("site-analytics", { body: payload })
+    return supabase.functions.invoke("site-analytics", { body: payload })
       .then(({ error }) => {
         if (error) console.warn("CROWN site analytics event was not delivered", error.message);
       })
@@ -116,6 +116,7 @@ export function trackSiteEvent(
       });
   } catch (error) {
     console.warn("CROWN site analytics was safely skipped", error);
+    return Promise.resolve();
   }
 }
 
