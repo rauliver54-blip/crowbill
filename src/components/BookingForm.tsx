@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Crown, Users } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { trackSiteEvent } from "../lib/siteAnalytics";
 import "./BookingForm.css";
 
 type Room = { id: string; name: string; capacity: number; hourly_rate: number; description: string };
@@ -191,6 +192,20 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const minDate = `${clubDate.year}-${clubDate.month}-${clubDate.day}`;
   const selectedSlot = availableSlots.find((slot) => slot.starts_at === selectedStartAt);
 
+  function bookingAnalyticsMetadata(bookingStep: string, totalAmount = estimate, depositAmount = upfrontAmount, remaining = remainingAmount) {
+    return {
+      booking_step: bookingStep,
+      room_name: selectedRoom?.name ?? "",
+      booking_date: date,
+      start_time: selectedSlot?.local_time ?? "",
+      duration_minutes: duration,
+      services: services.filter((service) => selectedServices.includes(service.id)).map((service) => service.name).join(", "),
+      total_amount: totalAmount,
+      deposit_amount: depositAmount,
+      remaining_amount: remaining,
+    };
+  }
+
   useEffect(() => {
     if ((step > 1 && !booking) || booking) requestAnimationFrame(() => wizardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }, [step, booking]);
@@ -204,6 +219,11 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       const startsAt = new Date(selectedStartAt);
       if (!Number.isFinite(startsAt.getTime()) || startsAt <= new Date()) { setError("Выберите доступное время в будущем."); return; }
     }
+    const stepNames: Record<number, string> = {
+      1: "Зал выбран",
+      2: "Дата и время выбраны",
+    };
+    void trackSiteEvent("booking_step", stepNames[step] ?? "Продолжение бронирования", bookingAnalyticsMetadata(stepNames[step] ?? "Продолжение бронирования"));
     setStep((current) => Math.min(3, current + 1));
   }
 
@@ -269,8 +289,17 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       return;
     }
     setBooking(data);
+    const actualTotal = Number(data.total_amount);
+    const actualDeposit = Number(data.deposit_amount);
+    await trackSiteEvent("booking_created", "Бронирование создано", bookingAnalyticsMetadata(
+      "Бронь создана",
+      actualTotal,
+      actualDeposit,
+      actualTotal - actualDeposit,
+    ));
     if (Number(data.deposit_amount) < 3000) {
       if (lowAmountPaymentUrl) {
+        await trackSiteEvent("payment_started", "Переход к оплате", bookingAnalyticsMetadata("Открыта страница оплаты", actualTotal, actualDeposit, actualTotal - actualDeposit));
         window.location.assign(lowAmountPaymentUrl);
         return;
       }
@@ -284,6 +313,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     if (!supabase || !booking || Number(booking.deposit_amount) < 3000) return;
     setBpaySubmitting(true);
     setError("");
+    await trackSiteEvent("payment_started", "Переход к оплате B PAY", bookingAnalyticsMetadata("Запрошена оплата B PAY", Number(booking.total_amount), Number(booking.deposit_amount), Number(booking.total_amount) - Number(booking.deposit_amount)));
     const { data, error: invokeError } = await supabase.functions.invoke("create-bpay-payment", {
       body: { booking_code: booking.booking_code },
     });
