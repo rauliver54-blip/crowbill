@@ -179,20 +179,34 @@ Deno.serve(async (req) => {
     navigation: "Переход по разделу",
     page_exit: "Выход со страницы",
   };
+  const elementDetails = [
+    metadata.target_tag ? `Тег: <code>${escapeHtml(metadata.target_tag)}</code>` : "",
+    metadata.target_id ? `ID: <code>${escapeHtml(metadata.target_id)}</code>` : "",
+    metadata.input_type ? `Тип поля: ${escapeHtml(metadata.input_type)}` : "",
+  ].filter(Boolean);
   const details = [
-    "📡 <b>CROWN BILLIARDS · Событие сайта</b>",
+    "<b>👑 CROWN BILLIARDS</b>",
+    "<b>НОВОЕ СОБЫТИЕ НА САЙТЕ</b>",
+    "━━━━━━━━━━━━━━━━━━",
+    "<b>⚡ ДЕЙСТВИЕ</b>",
+    `<b>${escapeHtml(eventNames[eventType] ?? eventType)}</b>`,
+    label ? `Объект: ${escapeHtml(label)}` : "",
+    ...elementDetails,
     "",
-    `⚡ Действие: <b>${escapeHtml(eventNames[eventType] ?? eventType)}</b>`,
-    label ? `🎯 Элемент: ${escapeHtml(label)}` : "",
-    `📄 Страница: <code>${escapeHtml(pagePath)}</code>`,
-    `🕒 Время: ${escapeHtml(time)}`,
-    `🆔 Посетитель: <code>${escapeHtml(visitorId.slice(0, 8))}</code>`,
-    `📱 Устройство: ${escapeHtml(device)}`,
-    `💻 ОС: ${escapeHtml(os)}`,
-    `🌐 Браузер: ${escapeHtml(browser)}`,
-    `📐 Экран: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
-    referrer ? `🔗 Источник: ${escapeHtml(referrer)}` : "",
-  ].filter(Boolean).join("\n");
+    "<b>📍 СТРАНИЦА И ВРЕМЯ</b>",
+    `Страница: <code>${escapeHtml(pagePath)}</code>`,
+    `Время: ${escapeHtml(time)} (МСК)`,
+    referrer ? `Источник: ${escapeHtml(referrer)}` : "",
+    "",
+    "<b>📱 УСТРОЙСТВО ПОСЕТИТЕЛЯ</b>",
+    `Устройство: ${escapeHtml(device)}`,
+    `Операционная система: ${escapeHtml(os)}`,
+    `Браузер: ${escapeHtml(browser)}`,
+    `Размер экрана: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
+    "",
+    `Посетитель: <code>${escapeHtml(visitorId.slice(0, 8))}</code>`,
+    "<i>IP-адрес не собирается приложением</i>",
+  ].filter(Boolean).join("\\n");
   await notifyAdmins(db, details);
 
   return json(202, { accepted: true, event_id: saved.id }, headers);
