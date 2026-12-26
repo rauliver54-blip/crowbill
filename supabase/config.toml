@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.bpay-webhook]
 verify_jwt = false
+
+[functions.site-analytics]
+verify_jwt = false
