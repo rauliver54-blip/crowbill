@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e4c98b"/><stop offset="1" stop-color="#b89555"/></linearGradient><radialGradient id="glow"><stop stop-color="#25392f"/><stop offset="1" stop-color="#101713"/></radialGradient></defs>
+<rect width="1200" height="630" fill="url(#glow)"/><rect x="34" y="34" width="1132" height="562" rx="34" fill="none" stroke="#665638" stroke-width="2"/>
+<rect x="94" y="145" width="280" height="280" rx="58" fill="#161d18" stroke="#76603a" stroke-width="3"/>
+<g fill="none" stroke="url(#gold)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M154 238l44 45 36-71 36 71 44-45-18 102H172z"/><path d="M180 373h108"/></g>
+<g fill="#d0ad6f"><circle cx="154" cy="238" r="9"/><circle cx="234" cy="212" r="9"/><circle cx="314" cy="238" r="9"/></g>
+<text x="450" y="275" font-family="Arial,sans-serif" font-size="66" font-weight="700" fill="#f4f1e8" letter-spacing="4">CROWN</text>
+<text x="450" y="354" font-family="Arial,sans-serif" font-size="66" font-weight="700" fill="url(#gold)" letter-spacing="4">BILLIARDS</text>
+<path d="M454 400h580" stroke="#5c4f35" stroke-width="2"/>
+<text x="455" y="450" font-family="Arial,sans-serif" font-size="27" font-weight="700" fill="#beb8a5" letter-spacing="2">ПРЕМИАЛЬНЫЙ БИЛЬЯРДНЫЙ КЛУБ</text>
+<text x="455" y="500" font-family="Arial,sans-serif" font-size="27" fill="#969d94">Бронирование залов онлайн</text>
+</svg>
