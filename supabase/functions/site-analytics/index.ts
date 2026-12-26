@@ -9,8 +9,10 @@ const allowedOrigins = new Set([
 function cors(origin: string | null) {
   return {
     "Access-Control-Allow-Origin": origin && allowedOrigins.has(origin) ? origin : "https://crown-billiards.top",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-requested-with",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
     "Content-Type": "application/json",
   };
 }
@@ -25,7 +27,6 @@ async function parseBody(req: Request) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-
 function describeUserAgent(ua: string) {
   const device = /iPad|Tablet|PlayBook|Silk/i.test(ua) ? "Планшет"
     : /Mobile|iPhone|Android.*Mobile/i.test(ua) ? "Телефон" : "Компьютер";
@@ -34,15 +35,15 @@ function describeUserAgent(ua: string) {
     : /Windows/i.test(ua) ? "Windows"
     : /Mac OS X|Macintosh/i.test(ua) ? "macOS"
     : /Linux/i.test(ua) ? "Linux" : "Не определена";
-  const browser = /Edg\//i.test(ua) ? "Microsoft Edge"
-    : /Firefox\//i.test(ua) ? "Firefox"
-    : /Chrome\//i.test(ua) ? "Chrome"
-    : /Safari\//i.test(ua) && !/Chrome\//i.test(ua) ? "Safari" : "Другой/не определён";
+  const browser = /Edg\\//i.test(ua) ? "Microsoft Edge"
+    : /Firefox\\//i.test(ua) ? "Firefox"
+    : /Chrome\\//i.test(ua) ? "Chrome"
+    : /Safari\\//i.test(ua) && !/Chrome\\//i.test(ua) ? "Safari" : "Другой/не определён";
   return { device, os, browser };
 }
 
 function cleanText(value: unknown, max: number): string {
-  return typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "";
+  return typeof value === "string" ? value.replace(/[\\u0000-\\u001f\\u007f]/g, " ").trim().slice(0, max) : "";
 }
 
 function escapeHtml(value: string) {
@@ -52,7 +53,10 @@ function escapeHtml(value: string) {
 
 async function notifyAdmins(db: any, message: string) {
   const botToken = Deno.env.get("TELEGRAM_BOT_TOKEN");
-  if (!botToken) return;
+  if (!botToken) {
+    console.error("Site analytics Telegram notification skipped: TELEGRAM_BOT_TOKEN is not configured");
+    return;
+  }
   const { data: admins, error } = await db.from("admin_users")
     .select("telegram_user_id").eq("is_active", true);
   if (error) {
@@ -62,6 +66,10 @@ async function notifyAdmins(db: any, message: string) {
   const ids = [...new Set((admins ?? []).map((item: any) => Number(item.telegram_user_id)).filter(Number.isSafeInteger))];
   const ownerId = Number(Deno.env.get("OWNER_TELEGRAM_ID") ?? "");
   if (Number.isSafeInteger(ownerId) && ownerId > 0 && !ids.includes(ownerId)) ids.push(ownerId);
+  if (ids.length === 0) {
+    console.error("Site analytics Telegram notification skipped: no active admin chat IDs");
+    return;
+  }
 
   await Promise.all(ids.map(async (chatId) => {
     try {
@@ -74,9 +82,12 @@ async function notifyAdmins(db: any, message: string) {
           parse_mode: "HTML",
           disable_web_page_preview: true,
         }),
-        signal: AbortSignal.timeout(3500),
+        signal: AbortSignal.timeout(5000),
       });
-      if (!response.ok) console.error("Site analytics Telegram notification failed", response.status);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result?.ok !== true) {
+        console.error("Site analytics Telegram notification failed", response.status, result?.description ?? "Unknown Telegram API error");
+      }
     } catch (error) {
       console.error("Site analytics Telegram notification failed", error);
     }
@@ -86,7 +97,7 @@ async function notifyAdmins(db: any, message: string) {
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   const headers = cors(origin);
-  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" }, headers);
   if (!origin || !allowedOrigins.has(origin)) return json(403, { error: "Origin not allowed" }, headers);
 
@@ -181,7 +192,7 @@ Deno.serve(async (req) => {
     `🌐 Браузер: ${escapeHtml(browser)}`,
     `📐 Экран: ${escapeHtml(metadata.screen || metadata.viewport || "не определён")}`,
     referrer ? `🔗 Источник: ${escapeHtml(referrer)}` : "",
-  ].filter(Boolean).join("\n");
+  ].filter(Boolean).join("\\n");
   await notifyAdmins(db, details);
 
   return json(202, { accepted: true, event_id: saved.id }, headers);
