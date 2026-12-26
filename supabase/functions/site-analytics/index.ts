@@ -231,7 +231,7 @@ Deno.serve(async (req) => {
     "",
     `Посетитель: <code>${escapeHtml(visitorId.slice(0, 8))}</code>`,
     "<i>IP-адрес не собирается приложением</i>",
-  ].filter(Boolean).join("\\n");
+  ].filter(Boolean).join("\n");
   await notifyAdmins(db, details);
 
   return json(202, { accepted: true, event_id: saved.id }, headers);
