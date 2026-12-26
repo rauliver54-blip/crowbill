@@ -3,6 +3,7 @@ import { ArrowUpRight, Crown, MapPin, ShieldCheck, Phone, X, ChevronLeft, Chevro
 import BookingForm from "./components/BookingForm";
 import SupportWidget from "./components/SupportWidget";
 import { supabase } from "./lib/supabase";
+import { installSiteTracking } from "./lib/siteAnalytics";
 
 type RoomCard = {
   id: string;
@@ -23,6 +24,8 @@ export default function App() {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [bookingRoomId, setBookingRoomId] = useState("");
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
+
+  useEffect(() => installSiteTracking(), []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -180,6 +183,7 @@ export default function App() {
         {address && <span><MapPin size={14} /> {displayText(address)}</span>}
         {siteText.phone && <span><Phone size={14} /> {siteText.phone}</span>}
         <small>© CROWN BILLIARDS</small>
+        <small className="privacy-notice">Сайт использует технические данные о посещениях и действиях на странице для работы сервиса и улучшения обслуживания. Значения, вводимые в поля форм, не записываются.</small>
       </footer>
     </main>
   );
