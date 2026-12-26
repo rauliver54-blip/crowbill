@@ -602,3 +602,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #e2c98e;outline-offset:4p
 .room-info .room-capacity{display:block;margin-top:7px;color:#aeb7ad;font-size:10px}
 .room-info>div{min-width:0}
 @media(max-width:520px){.room-price strong{font-size:25px}.room-price{margin-top:10px}}
+
+
+/* Analytics disclosure */
+footer .privacy-notice{flex-basis:100%;max-width:820px;font-size:9px;line-height:1.6;letter-spacing:.1px;color:#7f897f}
