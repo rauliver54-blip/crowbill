@@ -301,8 +301,6 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       {date:"2026-12-27",amount:1500},
       {date:"2026-12-27",amount:1500},
     ];
-    const todayLocal=localDateAtOffset("Europe/Moscow",0);
-    const yesterdayLocal=localDateAtOffset("Europe/Moscow",-1);
     const manualInPeriod=manualPayments.filter(p=>{
       if(period==="today") return p.date===todayLocal;
       if(period==="7"||period==="30") {
@@ -316,9 +314,6 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     const manualTotal=sum(manualInPeriod,"amount");
     const manualCount=manualInPeriod.length;
     const received=manualTotal,sold=sum(confirmed,"total_amount");
-    const paymentCount=manualCount;
-    const yesterdayManual=sum(manualPayments.filter(p=>p.date===yesterdayLocal),"amount");
-    const todayManual=sum(manualPayments.filter(p=>p.date===todayLocal),"amount");
     const statusCounts=["pending_payment","awaiting_manual_review","confirmed","completed","expired","cancelled"].map(status=>({status,count:bookings.filter((b:any)=>b.status===status).length})).filter(x=>x.count>0);
     const rooms=await db.from("rooms").select("id,name");
     const roomNames=new Map((rooms.data??[]).map((r:any)=>[r.id,r.name]));
