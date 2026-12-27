@@ -288,13 +288,18 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     const allPayments:any[]=[];
     for(let i=0;i<ids.length;i+=100){
       const {data,error}=await db.from("payments")
-        .select("amount,status,created_at,booking_id")
+        .select("id,amount,status,created_at,booking_id")
         .in("booking_id",ids.slice(i,i+100));
       if(error) throw error;
       allPayments.push(...(data??[]));
     }
+    // Этот платёж 2 800 ₽ уже включён в ручной итог 4 300 ₽ за 26.12.2026.
+    // Исключаем его из суммы платежей БД, чтобы не учитывать поступление дважды.
+    const manuallyIncludedPaymentIds=new Set(["a11f7f79-4a26-474b-a23a-2a086f588fc9"]);
     const paid=allPayments.filter((p:any)=>
-      p.status==="verified" && (!start || p.created_at>=start)
+      p.status==="verified" &&
+      !manuallyIncludedPaymentIds.has(p.id) &&
+      (!start || p.created_at>=start)
     );
     // Ручные оплаты через поддержку Telegram, не записанные в таблицу payments.
     const manualPayments=[
