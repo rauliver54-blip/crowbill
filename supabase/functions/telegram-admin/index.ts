@@ -305,7 +305,8 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     const manualPayments=[
       {date:"2026-12-26",amount:4300},
       {date:"2026-12-27",amount:1500},
-      {date:"2026-12-27",amount:1500},
+      // Вторая бронь за 27.12.2026: 1 500 ₽ оплаты + 1 200 ₽ дополнительных услуг.
+      {date:"2026-12-27",amount:2700},
     ];
     const manualInPeriod=manualPayments.filter(p=>
       (!fromLocal || p.date>=fromLocal) && p.date<=todayLocal
