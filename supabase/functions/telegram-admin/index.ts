@@ -295,7 +295,29 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     const paid=payments.filter((p:any)=>p.status==="verified");
     const sum=(items:any[],key:string)=>items.reduce((n:number,x:any)=>n+Number(x[key]??0),0);
     const fmt=(n:number)=>Math.round(n).toLocaleString("ru-RU")+" ₽";
-    const received=sum(paid,"amount"),sold=sum(confirmed,"total_amount"),outstanding=sum(confirmed,"remaining_amount");
+    // Ручные оплаты, принятые через поддержку Telegram и не попавшие в таблицу payments.
+    const manualPayments=[
+      {date:"2026-12-26",amount:4300},
+      {date:"2026-12-27",amount:1500},
+    ];
+    const todayLocal=localDateAtOffset("Europe/Moscow",0);
+    const yesterdayLocal=localDateAtOffset("Europe/Moscow",-1);
+    const manualInPeriod=manualPayments.filter(p=>{
+      if(period==="today") return p.date===todayLocal;
+      if(period==="7"||period==="30") {
+        const days=Number(period);
+        const from=new Date(Date.now()-days*86400000);
+        const fromLocal=localDateAtOffset("Europe/Moscow",-days);
+        return p.date>=fromLocal && p.date<=todayLocal;
+      }
+      return true;
+    });
+    const manualTotal=sum(manualInPeriod,"amount");
+    const manualCount=manualInPeriod.length;
+    const received=sum(paid,"amount")+manualTotal,sold=sum(confirmed,"total_amount"),outstanding=sum(confirmed,"remaining_amount");
+    const paymentCount=paid.length+manualCount;
+    const yesterdayManual=sum(manualPayments.filter(p=>p.date===yesterdayLocal),"amount");
+    const todayManual=sum(manualPayments.filter(p=>p.date===todayLocal),"amount");
     const statusCounts=["pending_payment","awaiting_manual_review","confirmed","completed","expired","cancelled"].map(status=>({status,count:bookings.filter((b:any)=>b.status===status).length})).filter(x=>x.count>0);
     const rooms=await db.from("rooms").select("id,name");
     const roomNames=new Map((rooms.data??[]).map((r:any)=>[r.id,r.name]));
@@ -308,7 +330,7 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       "🧾 Всего заявок: <b>"+bookings.length+"</b>",
       "✅ Подтверждено / завершено: <b>"+confirmed.length+"</b>",
       "⏳ Активные заявки: <b>"+active.length+"</b>","",
-      "💳 Получено оплат: <b>"+fmt(received)+"</b>",
+      "💳 Всего оплат: <b>"+fmt(received)+" · "+paymentCount+" "+(paymentCount===1?"оплата":paymentCount>=2&&paymentCount<=4?"оплаты":"оплат")+"</b>"+(period==="today"?"":" <i>(вчера: "+fmt(yesterdayManual)+", сегодня: "+fmt(todayManual)+")</i>"),
       "📈 Стоимость подтверждённых броней: <b>"+fmt(sold)+"</b>",
       "🪙 Остаток к оплате в клубе: <b>"+fmt(outstanding)+"</b>","",
       "<b>Статусы заявок</b>",...statusCounts.map(x=>"• "+bookingStatusLabel(x.status)+": "+x.count),"",
