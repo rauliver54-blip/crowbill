@@ -195,7 +195,7 @@ Deno.serve(async (req) => {
         `🎱 Аренда зала: ${money(bookingCost?.room_price)}`,
         ...(bookingServices?.length ? bookingServices.map((item: any) => `• ${item.service_name} × ${item.quantity}: ${money(item.line_total)}`) : []),
         `🛡 Возвратный залог за имущество: ${money(bookingCost?.property_deposit_amount ?? 2000)}`,
-        "↩️ Залог возвращается полностью по окончании бронирования комнаты после проверки имущества.”,
+        "↩️ Залог возвращается полностью по окончании бронирования комнаты после проверки имущества.",
         `🧾 <b>Полная стоимость: ${money(booking.total_amount)}</b>`,
         "",
         `💵 <b>Предоплата 70%: ${money(booking.deposit_amount)}</b>`,
