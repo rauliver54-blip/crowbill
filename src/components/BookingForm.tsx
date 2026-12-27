@@ -449,8 +449,8 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           </section>}
 
           <div className="booking-live-total" aria-live="polite">
-            <div><span>Текущая сумма</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong></div>
-            <small>Включая возвратный залог 2 000 ₽ за имущество · предоплата 70%: {upfrontAmount.toLocaleString("ru-RU")} ₽</small>
+            <div><span>Предоплата к оплате сейчас · 70%</span><strong>{upfrontAmount.toLocaleString("ru-RU")} ₽</strong></div>
+            <small>Полная стоимость бронирования: {estimate.toLocaleString("ru-RU")} ₽ · остаток в клубе: {remainingAmount.toLocaleString("ru-RU")} ₽. Включён возвратный залог 2 000 ₽.</small>
           </div>
           {error && <pre className="form-alert" role="alert" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "left", fontSize: "12px", lineHeight: 1.55 }}>{error}</pre>}
           <div className="booking-wizard-actions">
