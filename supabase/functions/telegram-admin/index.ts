@@ -327,7 +327,7 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       "🧾 Всего заявок: <b>"+bookings.length+"</b>",
       "✅ Подтверждено / завершено: <b>"+confirmed.length+"</b>",
       "⏳ Активные заявки: <b>"+active.length+"</b>","",
-      "💳 Всего оплат: <b>"+fmt(received)+" · "+paymentCount+" "+(paymentCount===1?"оплата":paymentCount>=2&&paymentCount<=4?"оплаты":"оплат")+"</b> <i>(вчера: "+fmt(yesterdayManual)+", сегодня: "+fmt(todayManual)+")</i>",
+      "💳 Всего оплат: <b>"+fmt(received)+"</b>",
       "📈 Стоимость подтверждённых броней: <b>"+fmt(sold)+"</b>",
       "<b>Статусы заявок</b>",...statusCounts.map(x=>"• "+bookingStatusLabel(x.status)+": "+x.count),"",
       "<b>Популярные залы</b>",...(topRooms.length?topRooms.map(([name,count])=>bar(count as number)+" "+escapeHtml(name)+": "+count):["Пока нет подтверждённых броней."]),"",
