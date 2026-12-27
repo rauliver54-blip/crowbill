@@ -9,7 +9,7 @@ type Service = { id: string; name: string; price: number; unit: string };
 type PaymentMethod = { id: string; title: string; instructions: string; payment_url: string | null; requisites: string | null };
 type Booking = { booking_code: string; total_amount: number; deposit_amount: number; hold_expires_at: string };
 
-const PROPERTY_DEPOSIT = 1000;
+const PROPERTY_DEPOSIT = 2000;
 const DEPOSIT_RATE = 0.70;
 
 const durations = [60, 90, 120, 150, 180, 240, 300, 360];
@@ -440,17 +440,17 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
             <div className="booking-receipt">
               <div><span>Аренда зала · {duration / 60} ч.</span><b>{roomCost.toLocaleString("ru-RU")} ₽</b></div>
               {serviceCost > 0 && <div><span>Дополнительные услуги</span><b>{serviceCost.toLocaleString("ru-RU")} ₽</b></div>}
-              <div><span>Залог за имущество · 50% от 2 000 ₽</span><b>{PROPERTY_DEPOSIT.toLocaleString("ru-RU")} ₽</b></div>
+              <div><span>Возвратный залог за имущество</span><b>{PROPERTY_DEPOSIT.toLocaleString("ru-RU")} ₽</b></div>
               <div className="booking-receipt-total"><span>Итого</span><b>{estimate.toLocaleString("ru-RU")} ₽</b></div>
               <div><span>Предоплата · 70%</span><b>{upfrontAmount.toLocaleString("ru-RU")} ₽</b></div>
               <div><span>Остаток к оплате в клубе</span><b>{remainingAmount.toLocaleString("ru-RU")} ₽</b></div>
             </div>
-            <p className="form-hint">Залог за имущество учитывается в сумме бронирования. После создания заявки время удерживается 10 минут.</p>
+            <p className="form-hint">Возвратный залог за имущество — 2 000 ₽. Он возвращается полностью по окончании бронирования комнаты после проверки имущества. Залог включён в сумму бронирования. После создания заявки время удерживается 10 минут.</p>
           </section>}
 
           <div className="booking-live-total" aria-live="polite">
             <div><span>Текущая сумма</span><strong>{estimate.toLocaleString("ru-RU")} ₽</strong></div>
-            <small>Включая 1 000 ₽ залога за имущество · предоплата 70%: {upfrontAmount.toLocaleString("ru-RU")} ₽</small>
+            <small>Включая возвратный залог 2 000 ₽ за имущество · предоплата 70%: {upfrontAmount.toLocaleString("ru-RU")} ₽</small>
           </div>
           {error && <pre className="form-alert" role="alert" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "left", fontSize: "12px", lineHeight: 1.55 }}>{error}</pre>}
           <div className="booking-wizard-actions">
@@ -472,6 +472,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           <div><span>Остаток в клубе</span><b>{(Number(booking.total_amount) - Number(booking.deposit_amount)).toLocaleString("ru-RU")} ₽</b></div>
         </div>
         <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
+        <p><b>Возвратный залог за имущество — 2 000 ₽.</b> Залог возвращается полностью по окончании бронирования комнаты после проверки имущества.</p>
         <p>Для оплаты и подтверждения бронирования свяжитесь с администратором клуба и назовите код заявки.</p>
         {Number(booking.deposit_amount) >= 3000 && !paymentSubmitted && <div className="payment-choices">
           <p><b>Онлайн-оплата через B PAY</b></p>
