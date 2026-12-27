@@ -272,66 +272,67 @@ async function fetchAllRows(queryFactory: (from:number,to:number)=>any) {
   return rows;
 }
 async function showStatistics(chatId:number,messageId:number,period:string){
-  const now=new Date();
-  const start=period==="today"?new Date(new Date(now.toLocaleString("en-US",{timeZone:"Europe/Moscow"})).setHours(0,0,0,0)).toISOString():
-    period==="7"?new Date(now.getTime()-7*86400000).toISOString():
-    period==="30"?new Date(now.getTime()-30*86400000).toISOString():null;
+  const todayLocal=localDateAtOffset("Europe/Moscow",0);
+  const days=period==="today"?1:period==="7"?7:period==="30"?30:0;
+  const fromLocal=days?localDateAtOffset("Europe/Moscow",-(days-1)):null;
+  const start=fromLocal?new Date(fromLocal+"T00:00:00+03:00").toISOString():null;
   const label=period==="today"?"Сегодня":period==="7"?"Последние 7 дней":period==="30"?"Последние 30 дней":"За всё время";
   try{
-    const bookings=await fetchAllRows((from,to)=>{
-      let q=db.from("bookings").select("id,room_id,status,total_amount,deposit_amount,remaining_amount,created_at").order("created_at",{ascending:false}).range(from,to);
-      if(start) q=q.gte("created_at",start);
-      return q;
-    });
-    const ids=bookings.map((b:any)=>b.id);
-    const payments:any[]=[];
+    // Загружаем все бронирования, чтобы не пропустить оплату по брони,
+    // созданной раньше выбранного периода.
+    const allBookings=await fetchAllRows((from,to)=>
+      db.from("bookings").select("id,status,created_at").order("created_at",{ascending:false}).range(from,to)
+    );
+    const bookings=allBookings.filter((b:any)=>!start||b.created_at>=start);
+    const ids=allBookings.map((b:any)=>b.id);
+    const allPayments:any[]=[];
     for(let i=0;i<ids.length;i+=100){
-      const {data,error}=await db.from("payments").select("amount,status,created_at,booking_id").in("booking_id",ids.slice(i,i+100));
+      const {data,error}=await db.from("payments")
+        .select("amount,status,created_at,booking_id")
+        .in("booking_id",ids.slice(i,i+100));
       if(error) throw error;
-      payments.push(...(data??[]));
+      allPayments.push(...(data??[]));
     }
-    const confirmed=bookings.filter((b:any)=>["confirmed","completed"].includes(b.status));
-    const active=bookings.filter((b:any)=>["pending_payment","awaiting_manual_review","confirmed"].includes(b.status));
-    const paid=payments.filter((p:any)=>p.status==="verified");
-    const sum=(items:any[],key:string)=>items.reduce((n:number,x:any)=>n+Number(x[key]??0),0);
-    const fmt=(n:number)=>Math.round(n).toLocaleString("ru-RU")+" ₽";
-    const todayLocal=localDateAtOffset("Europe/Moscow",0);
-    // Ручные оплаты, принятые через поддержку Telegram и не попавшие в таблицу payments.
+    const paid=allPayments.filter((p:any)=>
+      p.status==="verified" && (!start || p.created_at>=start)
+    );
+    // Ручные оплаты через поддержку Telegram, не записанные в таблицу payments.
     const manualPayments=[
       {date:"2026-12-26",amount:4300},
       {date:"2026-12-27",amount:1500},
       {date:"2026-12-27",amount:1500},
     ];
-    const manualInPeriod=manualPayments.filter(p=>{
-      if(period==="today") return p.date===todayLocal;
-      if(period==="7"||period==="30") {
-        const days=Number(period);
-        const from=new Date(Date.now()-days*86400000);
-        const fromLocal=localDateAtOffset("Europe/Moscow",-days);
-        return p.date>=fromLocal && p.date<=todayLocal;
-      }
-      return true;
-    });
-    const manualTotal=sum(manualInPeriod,"amount");
-    const manualCount=manualInPeriod.length;
-    const received=manualTotal,sold=sum(confirmed,"total_amount");
-    const statusCounts=["pending_payment","awaiting_manual_review","confirmed","completed","expired","cancelled"].map(status=>({status,count:bookings.filter((b:any)=>b.status===status).length})).filter(x=>x.count>0);
-    const rooms=await db.from("rooms").select("id,name");
-    const roomNames=new Map((rooms.data??[]).map((r:any)=>[r.id,r.name]));
-    const byRoom=new Map<string,number>();
-    confirmed.forEach((b:any)=>{const name=String(roomNames.get(b.room_id)??"Зал");byRoom.set(name,(byRoom.get(name)??0)+1);});
-    const topRooms=[...byRoom.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3),maxRoom=Math.max(0,...topRooms.map(x=>x[1]));
-    const bar=(n:number)=>{const filled=maxRoom?Math.max(1,Math.round(n/maxRoom*8)):0;return "▰".repeat(filled)+"▱".repeat(8-filled);};
+    const manualInPeriod=manualPayments.filter(p=>
+      (!fromLocal || p.date>=fromLocal) && p.date<=todayLocal
+    );
+    const sum=(items:any[],key:string)=>items.reduce((n:number,x:any)=>n+Number(x[key]??0),0);
+    const fmt=(n:number)=>Math.round(n).toLocaleString("ru-RU")+" ₽";
+    const received=sum(paid,"amount")+sum(manualInPeriod,"amount");
+    const confirmed=bookings.filter((b:any)=>["confirmed","completed"].includes(b.status)).length;
+    const awaiting=bookings.filter((b:any)=>["pending_payment","awaiting_manual_review"].includes(b.status)).length;
+    const cancelled=bookings.filter((b:any)=>["cancelled","expired"].includes(b.status)).length;
     const text=[
-      "<b>📊 CROWN · Статистика</b>","<b>"+label+"</b>","",
-      "🧾 Всего заявок: <b>"+bookings.length+"</b>",
-      "✅ Подтверждено / завершено: <b>"+confirmed.length+"</b>",
-      "⏳ Активные заявки: <b>"+active.length+"</b>","",
-      "💳 Всего оплат: <b>"+fmt(received)+"</b>",
-      "📈 Стоимость подтверждённых броней: <b>"+fmt(sold)+"</b>",
-      "<b>Статусы заявок</b>",...statusCounts.map(x=>"• "+bookingStatusLabel(x.status)+": "+x.count),"",
-      "<b>Популярные залы</b>",...(topRooms.length?topRooms.map(([name,count])=>bar(count as number)+" "+escapeHtml(name)+": "+count):["Пока нет подтверждённых броней."]),"",
-      "<i>Оплаты учитываются по записям со статусом «Проверен». Период — по дате создания брони.</i>"
+      "<b>♛ CROWN BILLIARDS</b>",
+      "<b>СТАТИСТИКА КЛУБА</b>",
+      "Период: "+label,
+      "",
+      "━━━━━━━━━━━━━━━",
+      "",
+      "<b>ФИНАНСЫ</b>",
+      "💰 Всего оплат: <b>"+fmt(received)+"</b>",
+      "",
+      "━━━━━━━━━━━━━━━",
+      "",
+      "<b>БРОНИРОВАНИЯ</b>",
+      "📋 Всего заявок: "+bookings.length,
+      "✅ Подтверждено: "+confirmed,
+      "🕒 Ожидают оплаты: "+awaiting,
+      "❌ Отменено: "+cancelled,
+      "",
+      "━━━━━━━━━━━━━━━",
+      "",
+      "<i>Учитываются проверенные платежи и отдельно внесённые вручную оплаты. Бронирования учитываются по дате создания, платежи — по дате поступления.</i>",
+      "<i>Данные обновлены: "+new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+"</i>"
     ].join("\n");
     await editMessage(chatId,messageId,text.slice(0,3900),[
       [{text:"Сегодня",callback_data:"stats:today"},{text:"7 дней",callback_data:"stats:7"}],
@@ -343,7 +344,6 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     await editMessage(chatId,messageId,"Не удалось сформировать статистику. Ошибка записана в журнал Edge Function.",[[{text:"Повторить",callback_data:"stats:"+period}],[{text:"← Меню",callback_data:"menu:home"}]]);
   }
 }
-
 async function showSupportInbox(chatId:number,messageId:number){
   const {data:items,error}=await db.from("support_conversations")
     .select("id,last_message_at").eq("status","open").order("last_message_at",{ascending:false}).limit(12);
