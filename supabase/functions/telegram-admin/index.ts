@@ -315,8 +315,8 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     });
     const manualTotal=sum(manualInPeriod,"amount");
     const manualCount=manualInPeriod.length;
-    const received=sum(paid,"amount")+manualTotal,sold=sum(confirmed,"total_amount"),outstanding=sum(confirmed,"remaining_amount");
-    const paymentCount=paid.length+manualCount;
+    const received=manualTotal,sold=sum(confirmed,"total_amount");
+    const paymentCount=manualCount;
     const yesterdayManual=sum(manualPayments.filter(p=>p.date===yesterdayLocal),"amount");
     const todayManual=sum(manualPayments.filter(p=>p.date===todayLocal),"amount");
     const statusCounts=["pending_payment","awaiting_manual_review","confirmed","completed","expired","cancelled"].map(status=>({status,count:bookings.filter((b:any)=>b.status===status).length})).filter(x=>x.count>0);
@@ -331,9 +331,8 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       "🧾 Всего заявок: <b>"+bookings.length+"</b>",
       "✅ Подтверждено / завершено: <b>"+confirmed.length+"</b>",
       "⏳ Активные заявки: <b>"+active.length+"</b>","",
-      "💳 Всего оплат: <b>"+fmt(received)+" · "+paymentCount+" "+(paymentCount===1?"оплата":paymentCount>=2&&paymentCount<=4?"оплаты":"оплат")+"</b>"+(period==="today"?"":" <i>(вчера: "+fmt(yesterdayManual)+", сегодня: "+fmt(todayManual)+")</i>"),
+      "💳 Всего оплат: <b>"+fmt(received)+" · "+paymentCount+" "+(paymentCount===1?"оплата":paymentCount>=2&&paymentCount<=4?"оплаты":"оплат")+"</b> <i>(вчера: "+fmt(yesterdayManual)+", сегодня: "+fmt(todayManual)+")</i>",
       "📈 Стоимость подтверждённых броней: <b>"+fmt(sold)+"</b>",
-      "🪙 Остаток к оплате в клубе: <b>"+fmt(outstanding)+"</b>","",
       "<b>Статусы заявок</b>",...statusCounts.map(x=>"• "+bookingStatusLabel(x.status)+": "+x.count),"",
       "<b>Популярные залы</b>",...(topRooms.length?topRooms.map(([name,count])=>bar(count as number)+" "+escapeHtml(name)+": "+count):["Пока нет подтверждённых броней."]),"",
       "<i>Оплаты учитываются по записям со статусом «Проверен». Период — по дате создания брони.</i>"
