@@ -299,6 +299,7 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     const manualPayments=[
       {date:"2026-12-26",amount:4300},
       {date:"2026-12-27",amount:1500},
+      {date:"2026-12-27",amount:1500},
     ];
     const todayLocal=localDateAtOffset("Europe/Moscow",0);
     const yesterdayLocal=localDateAtOffset("Europe/Moscow",-1);
