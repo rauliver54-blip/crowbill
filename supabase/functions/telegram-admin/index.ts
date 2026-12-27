@@ -295,6 +295,7 @@ async function showStatistics(chatId:number,messageId:number,period:string){
     const paid=payments.filter((p:any)=>p.status==="verified");
     const sum=(items:any[],key:string)=>items.reduce((n:number,x:any)=>n+Number(x[key]??0),0);
     const fmt=(n:number)=>Math.round(n).toLocaleString("ru-RU")+" ₽";
+    const todayLocal=localDateAtOffset("Europe/Moscow",0);
     // Ручные оплаты, принятые через поддержку Telegram и не попавшие в таблицу payments.
     const manualPayments=[
       {date:"2026-12-26",amount:4300},
