@@ -466,7 +466,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
         <div className="booking-receipt booking-receipt-final">
           <div><span>Аренда зала · {duration / 60} ч.</span><b>{roomCost.toLocaleString("ru-RU")} ₽</b></div>
           {serviceCost > 0 && <div><span>Дополнительные услуги</span><b>{serviceCost.toLocaleString("ru-RU")} ₽</b></div>}
-          <div><span>Залог за имущество · 50% от 2 000 ₽</span><b>{PROPERTY_DEPOSIT.toLocaleString("ru-RU")} ₽</b></div>
+          <div><span>Возвратный залог за имущество</span><b>{PROPERTY_DEPOSIT.toLocaleString("ru-RU")} ₽</b></div>
           <div className="booking-receipt-total"><span>Итого по бронированию</span><b>{Number(booking.total_amount).toLocaleString("ru-RU")} ₽</b></div>
           <div><span>К оплате сейчас · 70%</span><b>{Number(booking.deposit_amount).toLocaleString("ru-RU")} ₽</b></div>
           <div><span>Остаток в клубе</span><b>{(Number(booking.total_amount) - Number(booking.deposit_amount)).toLocaleString("ru-RU")} ₽</b></div>
