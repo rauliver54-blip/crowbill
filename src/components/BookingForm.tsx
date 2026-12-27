@@ -182,7 +182,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
   const selectedRoom = rooms.find((room) => room.id === roomId);
   const roomCost = useMemo(() => selectedRoom ? Number(selectedRoom.hourly_rate) * duration / 60 : 0, [selectedRoom, duration]);
   const serviceCost = services.filter((service) => selectedServices.includes(service.id)).reduce((sum, service) => sum + Number(service.price), 0);
-  const estimate = selectedRoom ? roomCost + serviceCost + PROPERTY_DEPOSIT : 0;
+  const estimate = selectedRoom ? roomCost + serviceCost + (step === 3 ? PROPERTY_DEPOSIT : 0) : 0;
   const upfrontAmount = Math.round(estimate * DEPOSIT_RATE * 100) / 100;
   const remainingAmount = estimate - upfrontAmount;
   const clubDateParts = new Intl.DateTimeFormat("en-CA", {
@@ -450,7 +450,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
 
           <div className="booking-live-total" aria-live="polite">
             <div><span>Предоплата к оплате сейчас · 70%</span><strong>{upfrontAmount.toLocaleString("ru-RU")} ₽</strong></div>
-            <small>Полная стоимость бронирования: {estimate.toLocaleString("ru-RU")} ₽ · остаток в клубе: {remainingAmount.toLocaleString("ru-RU")} ₽. Включён возвратный залог 2 000 ₽.</small>
+            <small>Полная стоимость {step === 3 ? "бронирования с возвратным залогом" : "аренды и выбранных услуг"}: {estimate.toLocaleString("ru-RU")} ₽ · остаток в клубе: {remainingAmount.toLocaleString("ru-RU")} ₽{step === 3 ? ". Включён возвратный залог 2 000 ₽." : ". Залог будет добавлен на шаге 3 после перехода к контактным данным."}</small>
           </div>
           {error && <pre className="form-alert" role="alert" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", textAlign: "left", fontSize: "12px", lineHeight: 1.55 }}>{error}</pre>}
           <div className="booking-wizard-actions">
