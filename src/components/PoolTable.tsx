@@ -134,7 +134,7 @@ export default function PoolTable() {
       };
     }
 
-    function polygon(points: Point3[], fill: string) {
+    function polygon(points: Point3[], fill: string | CanvasGradient | CanvasPattern) {
       ctx!.beginPath();
       points.forEach((point, index) => {
         const projected = project(point[0], point[1], point[2]);
