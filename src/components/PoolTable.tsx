@@ -345,6 +345,9 @@ export default function PoolTable() {
       isDragging = false;
     }
 
+    function onHitEvent() { hit(); }
+    function onResetEvent() { reset(); }
+
     reset();
     resize();
     const observer = new ResizeObserver(resize);
@@ -353,6 +356,8 @@ export default function PoolTable() {
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
     canvas.addEventListener("pointercancel", onPointerCancel);
+    canvas.addEventListener("pool-table-hit", onHitEvent);
+    canvas.addEventListener("pool-table-reset", onResetEvent);
     animation = requestAnimationFrame(render);
 
     return () => {
@@ -362,6 +367,8 @@ export default function PoolTable() {
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
       canvas.removeEventListener("pointercancel", onPointerCancel);
+      canvas.removeEventListener("pool-table-hit", onHitEvent);
+      canvas.removeEventListener("pool-table-reset", onResetEvent);
     };
   }, []);
 
