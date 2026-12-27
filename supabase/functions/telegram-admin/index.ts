@@ -603,7 +603,13 @@ Deno.serve(async (req) => {
       ]);
       await answerCallback(callback.id);
 
-    } else if(data==="menu:stats"){\n      await showStatistics(chatId,messageId,"30");await answerCallback(callback.id);\n    } else if(data.startsWith("stats:")){\n      const period=data.slice(6);\n      if(!["today","7","30","all"].includes(period)) await answerCallback(callback.id,"Некорректный период.");\n      else {await showStatistics(chatId,messageId,period);await answerCallback(callback.id);}\n    } else if(data==="menu:support"||data==="support:list"){
+    } else if(data==="menu:stats"){
+      await showStatistics(chatId,messageId,"30");await answerCallback(callback.id);
+    } else if(data.startsWith("stats:")){
+      const period=data.slice(6);
+      if(!["today","7","30","all"].includes(period)) await answerCallback(callback.id,"Некорректный период.");
+      else {await showStatistics(chatId,messageId,period);await answerCallback(callback.id);}
+    } else if(data==="menu:support"||data==="support:list"){
       await showSupportInbox(chatId,messageId);await answerCallback(callback.id);
     } else if(data.startsWith("support:")){
       const open=data.match(/^support:open:([0-9a-f-]{36})$/i);
