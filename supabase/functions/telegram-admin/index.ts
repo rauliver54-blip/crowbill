@@ -337,7 +337,6 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       "",
       "━━━━━━━━━━━━━━━",
       "",
-      "<i>Учитываются проверенные платежи и отдельно внесённые вручную оплаты. Бронирования учитываются по дате создания, платежи — по дате поступления.</i>",
       "<i>Данные обновлены: "+new Date().toLocaleString("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+"</i>"
     ].join("\n");
     await editMessage(chatId,messageId,text.slice(0,3900),[
