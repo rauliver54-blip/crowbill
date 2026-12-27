@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Crown, MapPin, ShieldCheck, Phone, X, ChevronLeft, ChevronRight } from "lucide-react";
 import BookingForm from "./components/BookingForm";
 import SupportWidget from "./components/SupportWidget";
+import PoolTable from "./components/PoolTable";
 import { supabase } from "./lib/supabase";
 import { installSiteTracking } from "./lib/siteAnalytics";
 
@@ -98,7 +99,7 @@ export default function App() {
         <a className="header-cta" href="#booking">Забронировать <ArrowUpRight size={16} /></a>
       </header>
 
-      <section className="hero" style={siteText.hero_image_url ? imageStyle(siteText.hero_image_url) : undefined}>
+      <section className="hero hero-crown-scene" style={siteText.hero_image_url ? imageStyle(siteText.hero_image_url) : undefined}>
         <div className="hero-shade" />
         <div className="hero-content">
           <p className="eyebrow"><span /> {displayText(heroEyebrow)}</p>
@@ -108,6 +109,7 @@ export default function App() {
           <p className="hero-copy">{displayText(heroCopy)}</p>
           <a className="gold-button" href="#booking">Выбрать зал <ArrowUpRight size={17} /></a>
         </div>
+        <PoolTable />
         <div className="hero-foot"><span>01 / 06</span><span>ИГРА НАЧИНАЕТСЯ ЗДЕСЬ</span><span>SCROLL TO EXPLORE ↓</span></div>
       </section>
 
