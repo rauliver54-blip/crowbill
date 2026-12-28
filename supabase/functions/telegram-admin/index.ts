@@ -309,6 +309,7 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       {date:"2026-12-27",amount:2700},
       {date:"2026-12-28",amount:6200},
       {date:"2026-12-28",amount:3200},
+      {date:"2026-12-28",amount:5100},
       {date:"2026-12-28",amount:3200},
     ];
     const manualInPeriod=manualPayments.filter(p=>
