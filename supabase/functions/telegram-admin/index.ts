@@ -308,6 +308,8 @@ async function showStatistics(chatId:number,messageId:number,period:string){
       // Вторая бронь за 27.12.2026: 1 500 ₽ оплаты + 1 200 ₽ дополнительных услуг.
       {date:"2026-12-27",amount:2700},
       {date:"2026-12-28",amount:6200},
+      {date:"2026-12-28",amount:3200},
+      {date:"2026-12-28",amount:3200},
     ];
     const manualInPeriod=manualPayments.filter(p=>
       (!fromLocal || p.date>=fromLocal) && p.date<=todayLocal
