@@ -48,6 +48,22 @@ export default function SupportWidget() {
   }, []);
 
   useEffect(() => {
+    function openFromBooking(event: Event) {
+      const message = (event as CustomEvent<{ draft?: string }>).detail?.draft;
+      if (typeof message === "string" && message.trim()) {
+        setDraft((current) => {
+          if (current.includes(message)) return current;
+          const combined = current.trim() ? `${current.trim()}\n${message}` : message;
+          return combined.length <= 2000 ? combined : current;
+        });
+      }
+      setOpen(true);
+    }
+    window.addEventListener("crown:open-support", openFromBooking);
+    return () => window.removeEventListener("crown:open-support", openFromBooking);
+  }, []);
+
+  useEffect(() => {
     if (!token || !supabase || !open) return;
     let alive = true;
     supabase.functions.invoke("support-chat", { body: { action: "start", token } })
