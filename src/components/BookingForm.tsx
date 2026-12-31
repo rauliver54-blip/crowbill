@@ -11,6 +11,8 @@ type Booking = { booking_code: string; total_amount: number; deposit_amount: num
 
 const PROPERTY_DEPOSIT = 2000;
 const DEPOSIT_RATE = 0.70;
+// Temporary site-only routing; restore to false to re-enable the previous B PAY threshold.
+const SUPPORT_PAYMENT_ONLY = true;
 
 const durations = [60, 90, 120, 150, 180, 240, 300, 360];
 
@@ -289,6 +291,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       return;
     }
     setBooking(data);
+    if (SUPPORT_PAYMENT_ONLY) openPaymentSupport(data);
     const actualTotal = Number(data.total_amount);
     const actualDeposit = Number(data.deposit_amount);
     await trackSiteEvent("booking_created", "Бронирование создано", bookingAnalyticsMetadata(
@@ -297,6 +300,10 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
       actualDeposit,
       actualTotal - actualDeposit,
     ));
+    if (SUPPORT_PAYMENT_ONLY) {
+      void trackSiteEvent("payment_started", "Переход к оплате через поддержку", bookingAnalyticsMetadata("Открыт чат поддержки для оплаты", actualTotal, actualDeposit, actualTotal - actualDeposit));
+      return;
+    }
     if (Number(data.deposit_amount) < 3000) {
       if (lowAmountPaymentUrl) {
         await trackSiteEvent("payment_started", "Переход к оплате", bookingAnalyticsMetadata("Открыта страница оплаты", actualTotal, actualDeposit, actualTotal - actualDeposit));
@@ -309,8 +316,15 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
     setPaymentSubmitted(false);
   }
 
+  function openPaymentSupport(current: Booking) {
+    const amount = Number(current.deposit_amount).toLocaleString("ru-RU");
+    window.dispatchEvent(new CustomEvent("crown:open-support", {
+      detail: { draft: `Здравствуйте! Хочу оплатить бронь ${current.booking_code}. К оплате: ${amount} ₽.` },
+    }));
+  }
+
   async function startBpayPayment() {
-    if (!supabase || !booking || Number(booking.deposit_amount) < 3000) return;
+    if (SUPPORT_PAYMENT_ONLY || !supabase || !booking || Number(booking.deposit_amount) < 3000) return;
     setBpaySubmitting(true);
     setError("");
     await trackSiteEvent("payment_started", "Переход к оплате B PAY", bookingAnalyticsMetadata("Запрошена оплата B PAY", Number(booking.total_amount), Number(booking.deposit_amount), Number(booking.total_amount) - Number(booking.deposit_amount)));
@@ -474,7 +488,14 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
         <p>Время удерживается до {new Date(booking.hold_expires_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}.</p>
         <p><b>Возвратный залог за имущество — 2 000 ₽.</b> Залог возвращается полностью по окончании бронирования комнаты после проверки имущества.</p>
         <p>Для оплаты и подтверждения бронирования свяжитесь с администратором клуба и назовите код заявки.</p>
-        {Number(booking.deposit_amount) >= 3000 && !paymentSubmitted && <div className="payment-choices">
+        {SUPPORT_PAYMENT_ONLY && <div className="payment-choices">
+          <p><b>Оплата через поддержку</b></p>
+          <p>Администратор подскажет, как внести предоплату, и подтвердит бронирование после проверки.</p>
+          <button type="button" className="gold-button form-submit" onClick={() => openPaymentSupport(booking)}>
+            Перейти к оплате в поддержку <span>↗</span>
+          </button>
+        </div>}
+        {!SUPPORT_PAYMENT_ONLY && Number(booking.deposit_amount) >= 3000 && !paymentSubmitted && <div className="payment-choices">
           <p><b>Онлайн-оплата через B PAY</b></p>
           <p>После перехода на защищённую страницу B PAY оплатите предоплату. Бронь подтвердится автоматически после получения и проверки уведомления от платёжной системы.</p>
           <button type="button" className="gold-button form-submit" onClick={startBpayPayment} disabled={bpaySubmitting}>
@@ -482,7 +503,7 @@ export default function BookingForm({ initialRoomId = "" }: { initialRoomId?: st
           </button>
         </div>}
         {paymentSubmitted && <p className="payment-pending">Заявка на проверку оплаты отправлена. Бронь ожидает подтверждения администратора.</p>}
-        {Number(booking.deposit_amount) < 3000 && !lowAmountPaymentUrl && <p className="form-hint">Ссылка для оплаты пока не настроена. Свяжитесь с администратором, назвав код брони {booking.booking_code}.</p>}
+        {!SUPPORT_PAYMENT_ONLY && Number(booking.deposit_amount) < 3000 && !lowAmountPaymentUrl && <p className="form-hint">Ссылка для оплаты пока не настроена. Свяжитесь с администратором, назвав код брони {booking.booking_code}.</p>}
         {error && <p className="form-alert" role="alert">{error}</p>}
       </section>}
     </div>
